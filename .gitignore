@@ -1,5 +1,6 @@
 node_modules
 .tools
+scordemy developer handoff/
 dist
 .next
 .expo
