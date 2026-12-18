@@ -1,0 +1,714 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  student
+  teacher
+  counselor
+  admin
+}
+
+enum Plan {
+  free
+  paid
+}
+
+enum TimelineType {
+  video
+  pdf
+  session
+  mock
+}
+
+enum DoubtStatus {
+  open
+  answered
+  rejected
+}
+
+enum ScheduleType {
+  class
+  session
+}
+
+enum GrantScope {
+  batch
+  course
+}
+
+enum InstalmentStatus {
+  due
+  paid
+  overdue
+}
+
+enum CallChannel {
+  call
+  whatsapp
+}
+
+enum JourneyPlanKind {
+  full
+  trial
+}
+
+model User {
+  id          String   @id @default(uuid()) @db.Uuid
+  phone       String   @unique
+  name        String?
+  district    String?
+  role        Role
+  plan        Plan     @default(free)
+  lang        String   @default("en")
+  leadSource  String?  @map("lead_source")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  coursesTeaching Course[]         @relation("CourseTeacher")
+  watchIntervals  WatchInterval[]
+  videoProgress   VideoProgress[]
+  doubts          Doubt[]
+  doubtVotes      DoubtVote[]
+  sessions        Session[]        @relation("SessionTeacher")
+  schedule        Schedule[]       @relation("ScheduleTeacher")
+  attempts        Attempt[]
+  gkReads         GkRead[]
+  freeLessonViews FreeLessonView[]
+  grants          AccessGrant[]    @relation("GrantStudent")
+  grantsGiven     AccessGrant[]    @relation("GrantActor")
+  payments        Payment[]
+  instalments     Instalment[]
+  enrolments      Enrolment[]      @relation("EnrolmentStudent")
+  soldEnrolments  Enrolment[]      @relation("EnrolmentSeller")
+  counselled      Enrolment[]      @relation("EnrolmentCounselor")
+  lead            Lead?            @relation("LeadStudent")
+  leadsAssigned   Lead[]           @relation("LeadCounselor")
+  leadsPushed     Lead[]           @relation("LeadAssigner")
+  followups       Followup[]       @relation("FollowupStudent")
+  followupsMade   Followup[]       @relation("FollowupCounselor")
+  calls           Call[]           @relation("CallStudent")
+  callsMade       Call[]           @relation("CallCounselor")
+  notifications   Notification[]
+  logins          Login[]
+  refreshTokens   RefreshToken[]
+  journeyEnrolments JourneyEnrolment[]
+  planDays        PlanDay[]
+  planTasks       PlanTask[]
+  coins           CoinLedger[]
+  studyPauses     StudyPause[]
+  replans         ReplanActivation[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Batch {
+  id        String  @id @default(uuid()) @db.Uuid
+  name      String
+  exam      String
+  price     Int
+  mrp       Int
+  language  String
+  courses   Course[]
+  payments  Payment[]
+  instalments Instalment[]
+  enrolments Enrolment[]
+  journeys  JourneyEnrolment[]
+
+  @@map("batches")
+}
+
+model Course {
+  id        String   @id @default(uuid()) @db.Uuid
+  batchId   String   @map("batch_id") @db.Uuid
+  name      String
+  nameAs    String?  @map("name_as")
+  teacherId String   @map("teacher_id") @db.Uuid
+  color     String
+  batch     Batch    @relation(fields: [batchId], references: [id])
+  teacher   User     @relation("CourseTeacher", fields: [teacherId], references: [id])
+  timeline  TimelineItem[]
+  videos    Video[]
+  doubts    Doubt[]
+  sessions  Session[]
+  schedule  Schedule[]
+  mocks     Mock[]
+
+  @@map("courses")
+}
+
+model TimelineItem {
+  id        String       @id @default(uuid()) @db.Uuid
+  courseId  String       @map("course_id") @db.Uuid
+  type      TimelineType
+  refId     String       @map("ref_id") @db.Uuid
+  position  Float
+  releaseAt DateTime?    @map("release_at")
+  visible   Boolean      @default(true)
+  course    Course       @relation(fields: [courseId], references: [id])
+
+  @@index([courseId, position])
+  @@map("timeline_items")
+}
+
+model StoredFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  bucketKey String   @map("bucket_key")
+  mime      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  videos    Video[]
+  gkChapters GkChapter[]
+  questions Question[]
+
+  @@map("files")
+}
+
+model Video {
+  id         String   @id @default(uuid()) @db.Uuid
+  courseId   String   @map("course_id") @db.Uuid
+  n          Int
+  title      String
+  youtubeId  String   @map("youtube_id")
+  durationS  Int      @map("duration_s")
+  pdfId      String?  @map("pdf_id") @db.Uuid
+  course     Course   @relation(fields: [courseId], references: [id])
+  pdf        StoredFile? @relation(fields: [pdfId], references: [id])
+  chapters   Chapter[]
+  intervals  WatchInterval[]
+  progress   VideoProgress[]
+  doubts     Doubt[]
+  clusters   DoubtCluster[]
+  sessions   Session[]
+  mocksAfter Mock[]   @relation("MockAfterVideo")
+
+  @@index([courseId, n])
+  @@map("videos")
+}
+
+model Chapter {
+  id       String  @id @default(uuid()) @db.Uuid
+  videoId  String  @map("video_id") @db.Uuid
+  n        Int
+  title    String
+  startS   Int     @map("start_s")
+  video    Video   @relation(fields: [videoId], references: [id])
+  doubts   Doubt[]
+  clusters DoubtCluster[]
+
+  @@index([videoId, startS])
+  @@map("chapters")
+}
+
+model WatchInterval {
+  id      String   @id @default(uuid()) @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  videoId String   @map("video_id") @db.Uuid
+  startS  Int      @map("start_s")
+  endS    Int      @map("end_s")
+  at      DateTime @default(now())
+  user    User     @relation(fields: [userId], references: [id])
+  video   Video    @relation(fields: [videoId], references: [id])
+
+  @@index([userId, videoId])
+  @@map("watch_intervals")
+}
+
+model VideoProgress {
+  userId         String   @map("user_id") @db.Uuid
+  videoId        String   @map("video_id") @db.Uuid
+  uniqueSeconds  Int      @default(0) @map("unique_seconds")
+  fraction       Float    @default(0)
+  lastPosS       Int      @default(0) @map("last_pos_s")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  user           User     @relation(fields: [userId], references: [id])
+  video          Video    @relation(fields: [videoId], references: [id])
+
+  @@id([userId, videoId])
+  @@map("video_progress")
+}
+
+model Doubt {
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @map("user_id") @db.Uuid
+  videoId          String      @map("video_id") @db.Uuid
+  chapterId        String?     @map("chapter_id") @db.Uuid
+  courseId         String      @map("course_id") @db.Uuid
+  tS               Int         @map("t_s")
+  text             String
+  embedding        Unsupported("vector(1536)")?
+  status           DoubtStatus @default(open)
+  clusterId        String?     @map("cluster_id") @db.Uuid
+  sessionId        String?     @map("session_id") @db.Uuid
+  answerSessionId  String?     @map("answer_session_id") @db.Uuid
+  answerTS         Int?        @map("answer_t_s")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  user             User        @relation(fields: [userId], references: [id])
+  video            Video       @relation(fields: [videoId], references: [id])
+  chapter          Chapter?    @relation(fields: [chapterId], references: [id])
+  course           Course      @relation(fields: [courseId], references: [id])
+  cluster          DoubtCluster? @relation(fields: [clusterId], references: [id])
+  session          Session?    @relation("DoubtRoute", fields: [sessionId], references: [id])
+  answerSession    Session?    @relation("DoubtAnswer", fields: [answerSessionId], references: [id])
+  votes            DoubtVote[]
+
+  @@index([videoId, tS])
+  @@map("doubts")
+}
+
+model DoubtVote {
+  doubtId   String   @map("doubt_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  doubt     Doubt    @relation(fields: [doubtId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@id([doubtId, userId])
+  @@map("doubt_votes")
+}
+
+model DoubtCluster {
+  id          String   @id @default(uuid()) @db.Uuid
+  videoId     String   @map("video_id") @db.Uuid
+  title       String
+  summary     String
+  explanation String
+  chapterId   String?  @map("chapter_id") @db.Uuid
+  impact      Int      @default(0)
+  refreshedAt DateTime @default(now()) @map("refreshed_at")
+  video       Video    @relation(fields: [videoId], references: [id])
+  chapter     Chapter? @relation(fields: [chapterId], references: [id])
+  doubts      Doubt[]
+
+  @@map("doubt_clusters")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  courseId   String    @map("course_id") @db.Uuid
+  videoId    String?   @map("video_id") @db.Uuid
+  teacherId  String    @map("teacher_id") @db.Uuid
+  startsAt   DateTime  @map("starts_at")
+  ytLiveId   String?   @map("yt_live_id")
+  vodId      String?   @map("vod_id")
+  status     String    @default("scheduled")
+  course     Course    @relation(fields: [courseId], references: [id])
+  video      Video?    @relation(fields: [videoId], references: [id])
+  teacher    User      @relation("SessionTeacher", fields: [teacherId], references: [id])
+  routed     Doubt[]   @relation("DoubtRoute")
+  answered   Doubt[]   @relation("DoubtAnswer")
+
+  @@index([courseId, startsAt])
+  @@map("sessions")
+}
+
+model Schedule {
+  id        String       @id @default(uuid()) @db.Uuid
+  courseId  String       @map("course_id") @db.Uuid
+  teacherId String       @map("teacher_id") @db.Uuid
+  type      ScheduleType
+  title     String
+  startsAt  DateTime     @map("starts_at")
+  topics    String[]
+  course    Course       @relation(fields: [courseId], references: [id])
+  teacher   User         @relation("ScheduleTeacher", fields: [teacherId], references: [id])
+
+  @@index([teacherId, startsAt])
+  @@map("schedule")
+}
+
+model Mock {
+  id           String    @id @default(uuid()) @db.Uuid
+  courseId     String?   @map("course_id") @db.Uuid
+  afterVideoId String?   @map("after_video_id") @db.Uuid
+  general      Boolean   @default(false)
+  opensAt      DateTime? @map("opens_at")
+  closesAt     DateTime? @map("closes_at")
+  minutes      Int
+  negMark      Float     @default(0.25) @map("neg_mark")
+  unlockGate   Boolean   @default(false) @map("unlock_gate")
+  passMark     Int?      @map("pass_mark")
+  course       Course?   @relation(fields: [courseId], references: [id])
+  afterVideo   Video?    @relation("MockAfterVideo", fields: [afterVideoId], references: [id])
+  questions    Question[]
+  attempts     Attempt[]
+
+  @@map("mocks")
+}
+
+model Question {
+  id          String  @id @default(uuid()) @db.Uuid
+  mockId      String  @map("mock_id") @db.Uuid
+  text        String
+  options     Json
+  answerIdx   Int     @map("answer_idx")
+  explanation String?
+  difficulty  String?
+  sourcePdfId String? @map("source_pdf_id") @db.Uuid
+  sourcePage  Int?    @map("source_page")
+  approved    Boolean @default(false)
+  mock        Mock    @relation(fields: [mockId], references: [id])
+  sourcePdf   StoredFile? @relation(fields: [sourcePdfId], references: [id])
+
+  @@index([mockId])
+  @@map("questions")
+}
+
+model Attempt {
+  id          String    @id @default(uuid()) @db.Uuid
+  mockId      String    @map("mock_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  startedAt   DateTime  @default(now()) @map("started_at")
+  submittedAt DateTime? @map("submitted_at")
+  answers     Json      @default("{}")
+  correct     Int       @default(0)
+  wrong       Int       @default(0)
+  score       Float?
+  rank        Int?
+  mock        Mock      @relation(fields: [mockId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([mockId, userId])
+  @@map("attempts")
+}
+
+model GkChapter {
+  id          String    @id @default(uuid()) @db.Uuid
+  date        DateTime  @db.Date
+  title       String
+  pdfId       String?   @map("pdf_id") @db.Uuid
+  pages       Int
+  tags        String[]
+  audience    String    @default("all")
+  publishedAt DateTime? @map("published_at")
+  pdf         StoredFile? @relation(fields: [pdfId], references: [id])
+  reads       GkRead[]
+
+  @@map("gk_chapters")
+}
+
+model GkRead {
+  userId    String  @map("user_id") @db.Uuid
+  chapterId String  @map("chapter_id") @db.Uuid
+  maxPage   Int     @default(0) @map("max_page")
+  read      Boolean @default(false)
+  user      User    @relation(fields: [userId], references: [id])
+  chapter   GkChapter @relation(fields: [chapterId], references: [id])
+
+  @@id([userId, chapterId])
+  @@map("gk_reads")
+}
+
+model FreeCourse {
+  id      String @id @default(uuid()) @db.Uuid
+  name    String
+  lessons Int
+  views   FreeLessonView[]
+
+  @@map("free_courses")
+}
+
+model FreeLessonView {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  courseId  String   @map("course_id") @db.Uuid
+  lessonId  String   @map("lesson_id")
+  seconds   Int
+  at        DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  course    FreeCourse @relation(fields: [courseId], references: [id])
+
+  @@index([userId, courseId])
+  @@map("free_lesson_views")
+}
+
+model AccessGrant {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  scopeType   GrantScope @map("scope_type")
+  scopeId     String     @map("scope_id") @db.Uuid
+  until       DateTime   @db.Timestamptz(3)
+  grantedById String?    @map("granted_by") @db.Uuid
+  reason      String?
+  revokedAt   DateTime?  @map("revoked_at") @db.Timestamptz(3)
+  user        User       @relation("GrantStudent", fields: [userId], references: [id])
+  grantedBy   User?      @relation("GrantActor", fields: [grantedById], references: [id])
+
+  @@index([userId, scopeType, scopeId])
+  @@map("access_grants")
+}
+
+model Payment {
+  id      String   @id @default(uuid()) @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  batchId String   @map("batch_id") @db.Uuid
+  amount  Int
+  mode    String
+  ref     String?
+  at      DateTime @default(now())
+  user    User     @relation(fields: [userId], references: [id])
+  batch   Batch    @relation(fields: [batchId], references: [id])
+
+  @@index([userId, batchId])
+  @@map("payments")
+}
+
+model Instalment {
+  id      String            @id @default(uuid()) @db.Uuid
+  userId  String            @map("user_id") @db.Uuid
+  batchId String            @map("batch_id") @db.Uuid
+  amount  Int
+  dueDate DateTime          @map("due_date") @db.Date
+  status  InstalmentStatus  @default(due)
+  user    User              @relation(fields: [userId], references: [id])
+  batch   Batch             @relation(fields: [batchId], references: [id])
+
+  @@index([userId, status])
+  @@map("instalments")
+}
+
+model Enrolment {
+  userId       String @map("user_id") @db.Uuid
+  batchId      String @map("batch_id") @db.Uuid
+  totalFee     Int    @map("total_fee")
+  soldById     String? @map("sold_by_id") @db.Uuid
+  counselorId  String? @map("counselor_id") @db.Uuid
+  user         User   @relation("EnrolmentStudent", fields: [userId], references: [id])
+  batch        Batch  @relation(fields: [batchId], references: [id])
+  soldBy       User?  @relation("EnrolmentSeller", fields: [soldById], references: [id])
+  counselor    User?  @relation("EnrolmentCounselor", fields: [counselorId], references: [id])
+
+  @@id([userId, batchId])
+  @@map("enrolments")
+}
+
+model Lead {
+  userId      String   @id @map("user_id") @db.Uuid
+  counselorId String?  @map("counselor_id") @db.Uuid
+  assignedBy  String?  @map("assigned_by") @db.Uuid
+  assignedAt  DateTime? @map("assigned_at")
+  status      String   @default("open")
+  user        User     @relation("LeadStudent", fields: [userId], references: [id])
+  counselor   User?    @relation("LeadCounselor", fields: [counselorId], references: [id])
+  assigner    User?    @relation("LeadAssigner", fields: [assignedBy], references: [id])
+
+  @@index([counselorId, status])
+  @@map("leads")
+}
+
+model Followup {
+  id           String    @id @default(uuid()) @db.Uuid
+  counselorId  String    @map("counselor_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  dueAt        DateTime  @map("due_at")
+  note         String?
+  doneAt       DateTime? @map("done_at")
+  counselor    User      @relation("FollowupCounselor", fields: [counselorId], references: [id])
+  user         User      @relation("FollowupStudent", fields: [userId], references: [id])
+
+  @@index([counselorId, doneAt])
+  @@map("followups")
+}
+
+model Call {
+  id          String      @id @default(uuid()) @db.Uuid
+  counselorId String      @map("counselor_id") @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  channel     CallChannel
+  outcome     String
+  note        String?
+  at          DateTime    @default(now())
+  counselor   User        @relation("CallCounselor", fields: [counselorId], references: [id])
+  user        User        @relation("CallStudent", fields: [userId], references: [id])
+
+  @@index([userId, at])
+  @@map("calls")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  kind        String
+  title       String
+  body        String
+  deepLink    String?   @map("deep_link")
+  sentAt      DateTime? @map("sent_at")
+  deliveredAt DateTime? @map("delivered_at")
+  openedAt    DateTime? @map("opened_at")
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, sentAt])
+  @@map("notifications")
+}
+
+model Login {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  at     DateTime @default(now())
+  device String?
+  ip     String?
+  user   User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, at])
+  @@map("logins")
+}
+
+/// Monthly range partitions are created in the SQL migration.
+/// The primary key includes `at` because Postgres requires the partition key in the key.
+model Event {
+  id     String   @db.Uuid
+  userId String?  @map("user_id") @db.Uuid
+  name   String
+  props  Json     @default("{}")
+  at     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([id, at])
+  @@index([name, at])
+  @@index([userId, at])
+  @@map("events")
+}
+
+model AuditLog {
+  id      String   @id @default(uuid()) @db.Uuid
+  actorId String   @map("actor_id") @db.Uuid
+  action  String
+  target  String
+  before  Json?
+  after   Json?
+  at      DateTime @default(now())
+  actor   User     @relation(fields: [actorId], references: [id])
+
+  @@index([actorId, at])
+  @@map("audit_log")
+}
+
+model OtpChallenge {
+  id                 String    @id @default(uuid()) @db.Uuid
+  phone              String
+  codeHash           String    @map("code_hash")
+  deviceFingerprint  String    @map("device_fingerprint")
+  attempts           Int       @default(0)
+  lockedUntil        DateTime? @map("locked_until")
+  expiresAt          DateTime  @map("expires_at")
+  consumedAt         DateTime? @map("consumed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  @@index([phone, createdAt])
+  @@index([deviceFingerprint, createdAt])
+  @@map("otp_challenges")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  deviceFingerprint String    @map("device_fingerprint")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  user              User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model JourneyConfig {
+  id        String   @id @default(uuid()) @db.Uuid
+  version   Int      @unique
+  body      Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("journey_configs")
+}
+
+model JourneyEnrolment {
+  id            String          @id @default(uuid()) @db.Uuid
+  userId        String          @map("user_id") @db.Uuid
+  batchId       String          @map("batch_id") @db.Uuid
+  plan          JourneyPlanKind
+  stage         Int             @default(1)
+  stagePct      Float           @default(0) @map("stage_pct")
+  targetMinutes Int             @default(0) @map("target_minutes")
+  intake        Json?
+  band          Int?
+  optedIn       Boolean         @default(false) @map("opted_in")
+  enabled       Boolean         @default(false)
+  createdAt     DateTime        @default(now()) @map("created_at")
+  user          User            @relation(fields: [userId], references: [id])
+  batch         Batch           @relation(fields: [batchId], references: [id])
+
+  @@unique([userId, batchId])
+  @@map("journey_enrolments")
+}
+
+model PlanDay {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  date          DateTime @db.Date
+  targetMinutes Int      @map("target_minutes")
+  minutesDone   Int      @default(0) @map("minutes_done")
+  user          User     @relation(fields: [userId], references: [id])
+  tasks         PlanTask[]
+
+  @@unique([userId, date])
+  @@map("plan_days")
+}
+
+model PlanTask {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  planDayId String?   @map("plan_day_id") @db.Uuid
+  kind      String
+  title     String
+  minutes   Int
+  coins     Int       @default(0)
+  doneAt    DateTime? @map("done_at")
+  movedFrom String?   @map("moved_from")
+  ref       Json?
+  user      User      @relation(fields: [userId], references: [id])
+  planDay   PlanDay?  @relation(fields: [planDayId], references: [id])
+
+  @@index([userId])
+  @@map("plan_tasks")
+}
+
+model CoinLedger {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  amount    Int
+  reason    String
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("coin_ledger")
+}
+
+model StudyPause {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  date   DateTime @db.Date
+  reason String
+  note   String?
+  user   User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+  @@map("study_pauses")
+}
+
+model ReplanActivation {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  windowStart DateTime  @map("window_start")
+  activatedAt DateTime  @default(now()) @map("activated_at")
+  undoneAt    DateTime? @map("undone_at")
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, activatedAt])
+  @@map("replan_activations")
+}

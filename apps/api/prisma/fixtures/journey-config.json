@@ -1,0 +1,8 @@
+{
+  "gate": { "mode": "selected" },
+  "weights": { "P": 0.35, "A": 0.2, "H": 0.15, "M": 0.3 },
+  "earn": { "video": 20, "practice": 15, "mock": 30, "pb": 20, "ca": 10, "daily": 25, "week": 50 },
+  "replanCfg": { "after": 2, "spread": 5, "load": 20 },
+  "nudge": { "max": 3, "quiet": "22:00-07:00" },
+  "threshold": 60
+}

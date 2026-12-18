@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Scordemy",
+    "slug": "scordemy",
+    "scheme": "scordemy",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true, "bundleIdentifier": "in.scordemy.app" },
+    "android": {
+      "package": "in.scordemy.app",
+      "adaptiveIcon": { "backgroundColor": "#1B60D8" }
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}

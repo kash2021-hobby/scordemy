@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Scordemy LMS · Build Plan — Feature List, Ownership &amp; Phases</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --blue:#1B60D8; --blue2:#3D82EC; --blueL:#E3EEFD; --blueXL:#F1F7FE; --deep:#0E3A6E;
+  --green:#0F7F4B; --green2:#23A268; --greenL:#DDF3E7; --greenXL:#EFFAF3;
+  --violet:#5B54C8; --violetL:#EAE9FA;
+  --amber:#E9A020; --amberL:#FFF4DE; --amberInk:#7A4A00;
+  --red:#CE3F45; --redL:#FCE9E9;
+  --bg:#EDF5FB; --ink:#0D1B2A; --ink2:#28384B; --mut:#5B6B7E; --mut2:#8C99A9;
+  --line:#DCE8F2; --line2:#EBF3F9;
+  --grad:linear-gradient(165deg,#E4F1FE 0%,#EDF6FB 52%,#E6F6EC 100%);
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --sh:0 10px 30px rgba(23,86,160,.08);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:'Figtree',system-ui,sans-serif;color:var(--ink2);background:var(--grad);background-attachment:fixed;line-height:1.6;font-size:15px;-webkit-font-smoothing:antialiased}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+code{background:var(--blueL);color:var(--deep);padding:1px 6px;border-radius:5px}
+
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+nav{position:sticky;top:0;height:100vh;overflow:auto;background:#fff;border-right:1px solid var(--line);padding:20px 14px 40px}
+nav .brand{display:flex;align-items:center;gap:9px;padding:4px 8px 16px}
+nav .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(150deg,var(--blue),#4E9BF0);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
+nav .brand b{font-size:13.5px;color:var(--ink);letter-spacing:-.01em;line-height:1.2}
+nav h6{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--mut2);margin:18px 8px 5px;font-weight:800}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:5px 8px;border-radius:7px}
+nav a:hover{background:var(--blueXL);color:var(--blue)}
+nav a .n{font-family:var(--mono);font-size:10.5px;color:var(--mut2);margin-right:7px}
+main{padding:0 52px 140px;max-width:1180px}
+@media(max-width:1080px){.layout{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:0 22px 80px}}
+
+/* ---------- cover ---------- */
+.cover{margin:0 -52px 40px;padding:52px 52px 42px;background:linear-gradient(150deg,#E1EFFE 0%,#EAF5FB 46%,#DCF3E6 100%);border-bottom:1px solid rgba(255,255,255,.9);position:relative;overflow:hidden}
+.cover::after{content:'';position:absolute;right:-90px;top:-120px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle at 45% 55%,rgba(123,222,175,.55),rgba(123,222,175,.12) 60%,transparent 74%);pointer-events:none}
+.cover .k{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;color:var(--blue);font-weight:600}
+.cover h1{font-size:42px;line-height:1.06;letter-spacing:-.035em;color:var(--ink);margin:12px 0 14px;font-weight:800;max-width:720px}
+.cover p{max-width:660px;font-size:16px;color:#3C5776;margin:0;text-wrap:pretty}
+.cover .meta{display:flex;gap:34px;margin-top:30px;flex-wrap:wrap;position:relative}
+.cover .meta div{font-size:12px;color:var(--mut);letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+.cover .meta b{display:block;font-size:23px;letter-spacing:-.02em;color:var(--ink);text-transform:none;font-weight:800;margin-top:2px}
+@media(max-width:1080px){.cover{margin:0 -22px 32px;padding:36px 22px 32px}.cover h1{font-size:32px}}
+
+/* ---------- type ---------- */
+h2{font-size:26px;letter-spacing:-.025em;color:var(--ink);margin:66px 0 6px;font-weight:800;display:flex;align-items:baseline;gap:12px}
+h2 .n{font-family:var(--mono);font-size:12px;color:var(--blue);font-weight:600;letter-spacing:.06em}
+h2:first-of-type{margin-top:0}
+h3{font-size:17.5px;color:var(--ink);margin:32px 0 8px;font-weight:800;letter-spacing:-.01em}
+.lead{font-size:16px;color:var(--mut);margin:0 0 20px;max-width:760px;text-wrap:pretty}
+p{margin:0 0 12px;text-wrap:pretty}
+h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:22px 0 8px;font-weight:800}
+
+/* ---------- generic blocks ---------- */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.box{background:#fff;border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:18px 20px;box-shadow:var(--sh)}
+.box b.t{display:block;color:var(--ink);font-size:14px;margin-bottom:3px}
+.box .sub{font-size:12.5px;color:var(--mut)}
+.note{background:#fff;border-left:3px solid var(--blue);border-radius:0 14px 14px 0;padding:14px 18px;font-size:14px;margin:18px 0;box-shadow:var(--sh)}
+.note b{color:var(--ink)}
+.note.warn{border-left-color:var(--amber)}
+.note.warn b{color:var(--amberInk)}
+
+/* ---------- chips ---------- */
+.chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;letter-spacing:.01em}
+.chip.p1{background:var(--blueL);color:var(--blue)}
+.chip.p2{background:var(--greenL);color:#0A5C38}
+.chip.p3{background:var(--violetL);color:var(--violet)}
+.chip.ownA{background:var(--blue);color:#fff}
+.chip.ownB{background:var(--green);color:#fff}
+.chip.both{background:var(--ink);color:#fff}
+.chip.sm{height:19px;font-size:10px;padding:0 6px}
+.chip.sz{background:#F4F7FA;color:var(--mut);border:1px solid var(--line)}
+.legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 6px}
+.legend .lbl{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut2);font-weight:800;margin-right:2px}
+
+/* ---------- owner cards ---------- */
+.own{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0 6px}
+@media(max-width:820px){.own{grid-template-columns:1fr}}
+.ownc{border-radius:18px;padding:18px 20px;background:#fff;box-shadow:var(--sh);border-top:4px solid var(--blue)}
+.ownc.b{border-top-color:var(--green)}
+.ownc h5{margin:0;font-size:15.5px;color:var(--ink);font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.ownc .tag{font-size:10.5px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut2);font-weight:600;margin-top:2px}
+.ownc ul{margin:10px 0 0;padding-left:16px;font-size:13px;color:var(--ink2)}
+.ownc ul li{margin:3px 0}
+.ownc .foot{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:12px;color:var(--mut)}
+
+/* ---------- gate cards ---------- */
+.gates{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+@media(max-width:900px){.gates{grid-template-columns:1fr}}
+.gate{background:#fff;border-radius:16px;padding:16px 17px;box-shadow:var(--sh);border-top:3px solid var(--blue)}
+.gate.g2{border-top-color:var(--green)}
+.gate.g3{border-top-color:var(--violet)}
+.gate .ph{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--mut2);font-weight:600}
+.gate b{display:block;font-size:15px;color:var(--ink);margin:4px 0 6px;letter-spacing:-.01em}
+.gate .q{font-size:12.5px;color:var(--ink2);line-height:1.5}
+.gate .out{margin-top:9px;font-size:11.5px;color:var(--mut);padding-top:8px;border-top:1px dashed var(--line)}
+
+/* ---------- tables ---------- */
+.tblwrap{background:#fff;border-radius:16px;box-shadow:var(--sh);overflow:hidden;margin:12px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800;background:#F7FAFE;padding:10px 11px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:1}
+tbody td{padding:9px 11px;border-bottom:1px solid var(--line2);vertical-align:top;line-height:1.45}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--blueXL)}
+td.id{font-family:var(--mono);font-size:11px;color:var(--mut2);white-space:nowrap;width:44px}
+td.feat{font-weight:700;color:var(--ink);min-width:180px}
+td.note-cell{color:var(--mut);font-size:12.5px;min-width:230px}
+td.c{white-space:nowrap}
+.grp td{background:#F4F9FE;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--blue);padding:8px 11px;border-bottom:1px solid var(--line)}
+.grp.g2 td{color:var(--green);background:#F3FBF6}
+.grp.g3 td{color:var(--violet);background:#F6F5FD}
+
+/* ---------- filter bar ---------- */
+.fbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 10px;padding:10px 12px;background:#fff;border-radius:14px;box-shadow:var(--sh);position:sticky;top:0;z-index:5}
+.fbar .lbl{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut2);font-weight:800;margin-right:2px}
+.fbtn{height:28px;padding:0 11px;border-radius:9px;background:#F4F7FA;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--ink2);cursor:pointer;font-family:inherit}
+.fbtn:hover{background:var(--blueXL)}
+.fbtn.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.fbtn.on.g{background:var(--green);border-color:var(--green)}
+.fbtn.on.v{background:var(--violet);border-color:var(--violet)}
+.fcount{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--mut)}
+.fbar .sep{width:1px;height:20px;background:var(--line);margin:0 3px}
+tr.hide{display:none}
+
+/* ---------- contract list ---------- */
+ol.contract{counter-reset:c;list-style:none;padding:0;margin:12px 0}
+ol.contract li{counter-increment:c;position:relative;padding:11px 0 11px 40px;border-bottom:1px dashed var(--line);font-size:13.5px}
+ol.contract li:last-child{border-bottom:0}
+ol.contract li::before{content:counter(c,decimal-leading-zero);position:absolute;left:0;top:12px;font-family:var(--mono);font-size:11px;color:var(--blue);font-weight:600;background:var(--blueXL);border-radius:6px;padding:2px 6px}
+ol.contract b{color:var(--ink)}
+ul.tight{margin:8px 0;padding-left:18px;font-size:13.5px}
+ul.tight li{margin:5px 0}
+pre{background:var(--deep);color:#CFE3FF;font-family:var(--mono);font-size:12px;padding:16px 18px;border-radius:12px;overflow:auto;line-height:1.6;margin:10px 0 16px}
+pre .c{color:#7F93B3}
+
+footer{margin-top:60px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--mut2)}
+
+/* ---------- print ---------- */
+@media print{
+  body{background:#fff}
+  nav,.fbar{display:none}
+  .layout{display:block}
+  main{max-width:none;padding:0}
+  .cover{margin:0 0 24px;padding:26px 0}
+  h2{break-after:avoid;page-break-after:avoid}
+  .tblwrap{box-shadow:none;border:1px solid #ddd}
+  thead th{position:static}
+  tr.hide{display:table-row}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand"><span class="mark">S</span><b>Scordemy LMS<br/>Build plan · v1</b></div>
+  <h6>Orientation</h6>
+  <a href="#how"><span class="n">01</span>How to use this</a>
+  <a href="#split"><span class="n">02</span>The split</a>
+  <a href="#phases"><span class="n">03</span>Phase gates</a>
+  <h6>The list</h6>
+  <a href="#list"><span class="n">04</span>All features</a>
+  <h6>Working it</h6>
+  <a href="#seams"><span class="n">05</span>Contract points</a>
+  <a href="#dod"><span class="n">06</span>Definition of done</a>
+  <a href="#decide"><span class="n">07</span>Decisions to settle</a>
+</nav>
+<main>
+
+<div class="cover">
+  <div class="k">SCORDEMY LMS · ENGINEERING PLAN</div>
+  <h1>Every feature,<br/>split between two people<br/>across three phases.</h1>
+  <p>This is the working list. Each row is one shippable piece of functionality, with a phase, an owner and the thing it depends on. If a row is not in here, it is not in scope — and if you disagree with a row, move it before you build it, not after.</p>
+  <div class="meta">
+    <div>Features<b>61</b></div>
+    <div>Screens<b>30</b></div>
+    <div>Phases<b>3</b></div>
+    <div>Owners<b>2</b></div>
+    <div>Based on<b>Prototype + Handbook</b></div>
+  </div>
+</div>
+
+<h2 id="how"><span class="n">01</span>How to use this</h2>
+<p class="lead">Treat the list as the single source of truth for scope. Every row carries four decisions already made, and one you two make together.</p>
+
+<div class="legend">
+  <span class="lbl">Phase</span>
+  <span class="chip p1">P1 · Working product</span>
+  <span class="chip p2">P2 · The loops</span>
+  <span class="chip p3">P3 · Scale &amp; polish</span>
+</div>
+<div class="legend">
+  <span class="lbl">Owner</span>
+  <span class="chip ownA">A · Learning track</span>
+  <span class="chip ownB">B · Growth &amp; ops track</span>
+  <span class="chip both">Both · shared core</span>
+</div>
+<div class="legend">
+  <span class="lbl">Size</span>
+  <span class="chip sz">S ≈ 1–2 days</span>
+  <span class="chip sz">M ≈ 3–5 days</span>
+  <span class="chip sz">L ≈ 1–2 weeks</span>
+  <span class="chip sz">XL ≈ 2–3 weeks</span>
+</div>
+
+<ul class="tight">
+  <li><b>Phase</b> is when it ships, not when you start it. Several P2 items need schema work in P1.</li>
+  <li><b>Owner</b> is the person who is accountable. It does not mean only you touch that code — it means you are the one who says "done".</li>
+  <li><b>Depends on</b> is the real constraint. If you start a row before its dependency is merged, you are building on sand.</li>
+  <li><b>Size</b> is relative effort including tests and the happy-path UI, not just the happy-path code.</li>
+</ul>
+
+<div class="note"><b>The rule you should write down first.</b> Two developers on a four-role product will collide in the database long before they collide in the UI. Agree in week one that schema migrations are reviewed by both of you, and that neither of you adds a table the other has not seen. That single rule prevents most of the rewrites.</div>
+
+<h2 id="split"><span class="n">02</span>The split</h2>
+<p class="lead">Split by <b>vertical product loop</b>, not by layer. If one of you owns all the APIs and the other all the screens, every feature needs both of you to finish, and nothing is ever done.</p>
+
+<div class="own">
+  <div class="ownc">
+    <h5>Developer A <span class="chip ownA">Learning track</span></h5>
+    <div class="tag">what the student touches</div>
+    <p style="margin:10px 0 0;font-size:13.5px;color:var(--ink2)">Owns the path from login to a finished study day, end to end: the student app, the video and doubt loop, the mock engine, and the Guided Journey that turns all of it into a daily plan.</p>
+    <ul>
+      <li>Student app shell, navigation, all student screens</li>
+      <li>Video player, chapters, watch-progress tracking</li>
+      <li>Timestamped doubts, me-too, similarity matching</li>
+      <li>Mock engine, scoring, rank, results</li>
+      <li>GK/CA reader and notes viewer</li>
+      <li>Guided Journey: intake, plan generation, today's plan, re-plan, coins</li>
+      <li>Teacher doubt inbox, AI brief, live session (the other half of the doubt loop)</li>
+    </ul>
+    <div class="foot">15 screens · 27 features · the deep consumer surface · hardest part is the journey plan generator</div>
+  </div>
+  <div class="ownc b">
+    <h5>Developer B <span class="chip ownB">Growth &amp; ops track</span></h5>
+    <div class="tag">what makes it a business</div>
+    <p style="margin:10px 0 0;font-size:13.5px;color:var(--ink2)">Owns money, access and the staff who act on student data: free-user scoring, leads, the counselor app, payments, and the admin console that configures everything A renders.</p>
+    <ul>
+      <li>Auth service, OTP, roles, sessions</li>
+      <li>Free-user analytics, engagement score, tiers</li>
+      <li>Leads, counselor app, follow-ups</li>
+      <li>Payments, instalments, access grants with expiry</li>
+      <li>Admin console: dashboard, paid students, builder, scheduler, GK publisher, home manager</li>
+      <li>Journey admin control + tracker + escalations</li>
+      <li>Notification dispatch, AI mock creator</li>
+    </ul>
+    <div class="foot">15 screens · 26 features · many of them CRUD · hardest part is access expiry + payment webhooks</div>
+  </div>
+</div>
+
+<h3>Why this split and not the obvious one</h3>
+<p>The tempting split is "you do backend, I do frontend". It fails here for a specific reason: the value of this product lives in the <b>feedback loops</b> — a doubt asked at 7:35 becomes a cluster, becomes a live session, becomes a push that deep-links to a timestamp. If the loop is cut in half across two people, every step of it needs a meeting. Splitting by loop means A can ship the doubt loop alone, and B can ship lead → call → payment alone.</p>
+<p>The cost of this split: A owns the teacher screens even though they are "staff", because the teacher is the other end of the doubt loop. B owns the journey admin console even though the journey is A's student feature, because it is configuration. Both are deliberate.</p>
+
+<h2 id="phases"><span class="n">03</span>Phase gates</h2>
+<p class="lead">A phase is not finished when the code is merged. It is finished when the sentence on each card is true when you say it out loud.</p>
+
+<div class="gates">
+  <div class="gate">
+    <div class="ph">PHASE 1</div>
+    <b>The product can take money</b>
+    <div class="q">"A student can sign up, pay, watch a course with chapters, take a mock and see their rank. An admin can create a batch, add videos and grant access by hand."</div>
+    <div class="out">No doubts, no journey, no analytics. Roughly 6 weeks for two people.</div>
+  </div>
+  <div class="gate g2">
+    <div class="ph">PHASE 2</div>
+    <b>The loops run themselves</b>
+    <div class="q">"A doubt asked at a timestamp reaches the teacher, gets answered in a live session and pushes the student back to that exact second. A free user is scored nightly, becomes a lead, and a counselor calls them. A student on the journey opens one screen and knows exactly what to do tonight."</div>
+    <div class="out">This is the phase that makes the product defensible. Roughly 8 weeks.</div>
+  </div>
+  <div class="gate g3">
+    <div class="ph">PHASE 3</div>
+    <b>It holds up and scales</b>
+    <div class="q">"10,000 students can sit the Sunday test at 9 AM without the timer drifting. Assamese reads correctly everywhere. The AI writes drafts an admin approves, not content students see raw. It is on both stores."</div>
+    <div class="out">Roughly 5 weeks, plus whatever the load test finds.</div>
+  </div>
+</div>
+
+<div class="note warn"><b>The one thing that will slip.</b> Journey is scheduled in P2, but its plan generator needs real course structure and real progress data to produce a sensible day. If P1 content is thin — two videos and a mock — Journey in P2 will look correct and feel empty. Either populate content in P1, or accept that Journey's first week is a demo, not a product.</div>
+
+<h2 id="list"><span class="n">04</span>All features</h2>
+<p class="lead">Grouped by area, not by owner, so you can see each domain whole. Filter to see one person's plate or one phase.</p>
+
+<div class="fbar">
+  <span class="lbl">Phase</span>
+  <button class="fbtn on" data-f="phase" data-v="all">All</button>
+  <button class="fbtn" data-f="phase" data-v="1">P1</button>
+  <button class="fbtn g" data-f="phase" data-v="2">P2</button>
+  <button class="fbtn v" data-f="phase" data-v="3">P3</button>
+  <span class="sep"></span>
+  <span class="lbl">Owner</span>
+  <button class="fbtn on" data-f="owner" data-v="all">All</button>
+  <button class="fbtn" data-f="owner" data-v="A">A</button>
+  <button class="fbtn g" data-f="owner" data-v="B">B</button>
+  <button class="fbtn" data-f="owner" data-v="S">Shared</button>
+  <span class="fcount" id="fcount">61 features</span>
+</div>
+
+<div class="tblwrap">
+<table id="feat">
+<thead><tr><th>ID</th><th>Feature</th><th>What is in it</th><th>Phase</th><th>Owner</th><th>Size</th><th>Depends on</th></tr></thead>
+<tbody>
+
+<tr class="grp"><td colspan="7">A · Foundations — shared, Phase 1, both of you</td></tr>
+<tr data-phase="1" data-owner="S"><td class="id">F01</td><td class="feat">Repo, environments, CI</td><td class="note-cell">Two apps (RN, Next.js) in one repo, staging + prod, preview deploys, lint and typecheck on PR.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">—</td></tr>
+<tr data-phase="1" data-owner="S"><td class="id">F02</td><td class="feat">Database schema + migrations</td><td class="note-cell">All tables from the Handbook §4: users, batches, courses, timeline, videos, chapters, watch intervals, doubts, mocks, attempts, gk, access grants, payments, instalments, leads, followups, notifications, events, audit. Both review every migration.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">—</td></tr>
+<tr data-phase="1" data-owner="S"><td class="id">F03</td><td class="feat">API conventions + validation</td><td class="note-cell">REST shape, error envelope, pagination, request validation, OpenAPI doc both apps generate types from.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F01</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">F04</td><td class="feat">Phone + OTP auth, role detection</td><td class="note-cell">Send/verify OTP, 3 per 10 min rate limit, device fingerprint, JWT 15 min + refresh 30 d, role resolved from phone number server-side.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">F05</td><td class="feat">Single-device session policy</td><td class="note-cell">One active device per student, new login revokes old refresh tokens, staff exempt.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">S</span></td><td class="note-cell">F04</td></tr>
+<tr data-phase="1" data-owner="S"><td class="id">F06</td><td class="feat">Design tokens + component library</td><td class="note-cell">The blue/green system from Handbook §11 as tokens, plus buttons, cards, chips, rings, sheets, toasts in both RN and web.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">—</td></tr>
+<tr data-phase="1" data-owner="S"><td class="id">F07</td><td class="feat">Bilingual i18n (EN + অসমীয়া)</td><td class="note-cell">Key-based strings, Assamese font stack, runtime language switch, course <code>name_as</code>.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F06</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">F08</td><td class="feat">File storage + signed URLs</td><td class="note-cell">S3-compatible bucket, 10-minute signed URLs for PDFs and images, server-side watermark with student phone + date.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">F09</td><td class="feat">Audit log</td><td class="note-cell">Every staff write records actor, before, after. Admin-only read.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">S</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">F10</td><td class="feat">Notification dispatch service</td><td class="note-cell">Queue, retry, FCM + SMS fallback after 10 min, records sent / delivered / opened for the response-speed metric.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">F11</td><td class="feat">Event stream + rollup scaffold</td><td class="note-cell">Partitioned <code>events</code> table, monthly partitions, nightly rollup job skeleton that P2 analytics builds on.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F02</td></tr>
+
+<tr class="grp g2"><td colspan="7">B · Student learning surface</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S01</td><td class="feat">App shell + navigation</td><td class="note-cell">Floating bottom nav, tab visibility rules (Journey tab only when enabled), deep-link router, login gate.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F04 F06</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S02</td><td class="feat">Home screen</td><td class="note-cell">Soft gradient hero, continue-watching, instalment reminder, promo carousel, trending row, offers and events, section tiles.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S01</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S03</td><td class="feat">Batch → course → timeline</td><td class="note-cell">Ordered video / PDF / session / mock list, completion ring, locks, per-video progress.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S01 F02</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S04</td><td class="feat">Video player + chapters</td><td class="note-cell">YouTube IFrame wrapper with our own controls, chapter list with jump, resume position, unlisted-ID protection.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">S03</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S05</td><td class="feat">Watch-interval progress tracking</td><td class="note-cell">Client sends intervals every 10 s; server merges overlaps into unique seconds; duration-weighted course completion.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S04</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S06</td><td class="feat">Mock test engine</td><td class="note-cell">Server-authoritative timer, question palette, autosave, negative marking, submit guard after close.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S07</td><td class="feat">Mock result + rank</td><td class="note-cell">Score with negative marking, accuracy, live rank and percentile, weak chapters derived from wrong answers.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S06</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S08</td><td class="feat">GK &amp; CA reader</td><td class="note-cell">Month → day grouping, page counter, read state at 50 % of pages, tag filter, search, PDF placeholder viewer.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F08</td></tr>
+<tr data-phase="1" data-owner="A"><td class="id">S09</td><td class="feat">Profile, results, payments</td><td class="note-cell">Mock bar chart, active batch with days-left chip, instalment list, logout.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">S07</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">S10</td><td class="feat">Ask a doubt at a timestamp</td><td class="note-cell">Pause → ask sheet, chapter inferred from <code>t</code>, ±60 s similar doubts, me-too vote, routed to the next session.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S04</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">S11</td><td class="feat">Answered-doubt deep link</td><td class="note-cell">Push deep-links to the VOD at the answer timestamp; doubt markers on the scrubber (amber pending, green answered).</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">S10 F10</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">S12</td><td class="feat">Notifications inbox</td><td class="note-cell">List with kind icons, read/unread, mark all, deep links into video / mock / GK / journey.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F10</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">S13</td><td class="feat">Free trial experience</td><td class="note-cell">3-stage, 7-day journey, advisory target, 1 reminder/day, coins redeemable for notes only, day-7 upgrade card.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">J01 J03</td></tr>
+
+<tr class="grp"><td colspan="7">C · Guided Journey — the differentiator</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J01</td><td class="feat">Journey access gate + tab</td><td class="note-cell">Global / Selected / Anyone opt-in resolved per student; tab appears only when enabled; Home opt-in card for "Anyone".</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">J07</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J02</td><td class="feat">Intake questionnaire</td><td class="note-cell">7 steps → plan reveal: motive, exam + attempt, hours, study window, prior marks, 2 weak subjects.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">J01</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J03</td><td class="feat">Complexity score + band</td><td class="note-cell">K = weighted P/A/H/M → band 1–5, recomputed after every mock; band is admin-only, students only feel the question mix.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">J02</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J04</td><td class="feat">Daily plan generator</td><td class="note-cell">Nightly cron builds tomorrow's task list from stage template, target hours, weak subjects and band. Server-side only — the client never invents a plan.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">J03 S03</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J05</td><td class="feat">Today's plan card</td><td class="note-cell">The screen's spine: tinted header, minutes left, ring, target bar, task rows with coins, footer escape hatch. Rendered first in all three style variants.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">J04</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J06</td><td class="feat">Student-initiated re-plan</td><td class="note-cell">Drift score D, five states (quiet / review / alert / flagged / done), amber highlighted prompt only on drift, re-plan sheet, green confirmation + undo, max 2 activations per 7 days.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">J05 J07</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">J07</td><td class="feat">Journey config API + admin control</td><td class="note-cell">Access mode, plan templates, weights, reminder rules, coin economy, mock threshold, auto re-plan settings. Versioned; students pick up changes at the next nightly build.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F02 F09</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J08</td><td class="feat">Coins wallet</td><td class="note-cell">Server-side ledger, earn rates, store with prices, redeem + refund, history, 12-month FIFO expiry, trial restrictions.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">J05 J07</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J09</td><td class="feat">Reason sheet</td><td class="note-cell">"Can't study today?" → reason + note, pauses today's reminders, visible to counselor, offers a 10-minute micro task.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">S</span></td><td class="note-cell">J05</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">J10</td><td class="feat">Cohort + progress visuals</td><td class="note-cell">Stage distribution bar, "62 % behind you" line, stage climb, last-7-days bars vs target.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">J04</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">J11</td><td class="feat">Journey tracker + escalations</td><td class="note-cell">Student table (stage, today vs target, 7-day bars, band, coins, reason), below-threshold mock queue, forward to counselor with weak chapters and an offer.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">J07 C04</td></tr>
+
+<tr class="grp g3"><td colspan="7">D · Teacher — the other end of the doubt loop</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">T01</td><td class="feat">Teacher schedule</td><td class="note-cell">Admin-created classes and sessions for the teacher's own courses, with topics and push reminders at T-24 h and T-30 min.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">B05 F10</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">T02</td><td class="feat">Doubt inbox</td><td class="note-cell">Every open doubt for the teacher's videos, clustered, with vote counts, video badge, and a confusion heatmap per video.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S10</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">T03</td><td class="feat">AI doubt brief</td><td class="note-cell">Embeddings + agglomerative clustering per video, LLM title / summary / simple explanation, impact ordering, cluster IDs kept stable between runs.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">T02</td></tr>
+<tr data-phase="2" data-owner="A"><td class="id">T04</td><td class="feat">Live session + "Answered now"</td><td class="note-cell">YouTube Live embed, one tap stamps the live clock and marks the cluster answered, fans out push with the timestamp deep link.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownA">A</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">T02 F10</td></tr>
+
+<tr class="grp g2"><td colspan="7">E · Counselor — the revenue loop</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">C01</td><td class="feat">Engagement score E</td><td class="note-cell">E = 0.30 C + 0.25 H + 0.20 F + 0.15 N + 0.10 R, tier hot / warm / cold, components stored so a counselor can see <i>why</i> a lead is hot. Nightly job.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F11</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">C02</td><td class="feat">Leads list + assignment</td><td class="note-cell">Free users ranked by E, tier chips, component breakdown, push from admin single or bulk with load shown per counselor.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">C01</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">C03</td><td class="feat">Student 360</td><td class="note-cell">One screen per student: coverage, hours, mock history, payment status, access expiry, call log, talking points generated from the data.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">C02</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">C04</td><td class="feat">Follow-ups + call logging</td><td class="note-cell">Due list, call / WhatsApp with outcome, admin-generated follow-ups arrive with the "from admin" chip and weak chapters attached.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">C03</td></tr>
+
+<tr class="grp"><td colspan="7">F · Admin console — money, access and content</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B01</td><td class="feat">Admin shell + roles</td><td class="note-cell">Web console, sidebar, staff roles assignable only by admin, all writes audit-logged.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F04 F09</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B02</td><td class="feat">Course timeline builder</td><td class="note-cell">Ordered video / PDF / session / mock with release dates, drag-reorder, PDF upload, unlock gate on mocks.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F08</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B03</td><td class="feat">Access grants with expiry</td><td class="note-cell">Grant by batch or course to a date <i>and time</i>, revoke, expiry reminders at T-7 d and T-1 d, 15-minute expiry job.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">F02</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B04</td><td class="feat">Payments + instalments</td><td class="note-cell">Razorpay links, webhook auto-record, outstanding calculation, instalment due / overdue status, daily status job.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">B03</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B05</td><td class="feat">Class &amp; session scheduler</td><td class="note-cell">Create class or doubt session with topics, 90-minute teacher clash rule, notify teacher and affected students.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F10</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B06</td><td class="feat">Paid students list + profile</td><td class="note-cell">Filters, plan, access days left, outstanding, login frequency, average session, notification response median.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">B04</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">B07</td><td class="feat">Admin dashboard</td><td class="note-cell">Collected today, new paid this week, hot leads, open doubts, below-threshold mocks.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">B04 C01</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">B08</td><td class="feat">Free users analytics</td><td class="note-cell">Per-course coverage of the 10 free courses, hours, visits, notification response, tier, push to counselor.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">C01</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">B09</td><td class="feat">GK / CA publisher</td><td class="note-cell">PDF upload, page-count extraction, audience (all or paid), publish at a set time, push on publish.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F08 S08</td></tr>
+<tr data-phase="2" data-owner="B"><td class="id">B10</td><td class="feat">Journey admin control</td><td class="note-cell">The configuration surface behind J07: access modes, weights, reminders, coins, threshold, auto re-plan, with a live enabled-students list.</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">J07</td></tr>
+<tr data-phase="3" data-owner="B"><td class="id">B11</td><td class="feat">Home screen manager</td><td class="note-cell">Banners with images and links, trending order, offers with end date, events; publish flag so drafts exist before they go live.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">S02</td></tr>
+<tr data-phase="3" data-owner="B"><td class="id">B12</td><td class="feat">AI mock creator</td><td class="note-cell">PDF → text (OCR fallback for Assamese PDFs) → MCQ drafts with explanations and source page → dedupe → human approval before anything publishes.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">XL</span></td><td class="note-cell">B02 S06</td></tr>
+
+<tr class="grp"><td colspan="7">G · Platform, quality, release</td></tr>
+<tr data-phase="1" data-owner="B"><td class="id">Q01</td><td class="feat">Anti-piracy basics</td><td class="note-cell">Unlisted YouTube with origin restriction, video IDs only issued to entitled users, signed PDF URLs, FLAG_SECURE on reader and mock screens.</td><td class="c"><span class="chip p1">P1</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">B03</td></tr>
+<tr data-phase="2" data-owner="S"><td class="id">Q02</td><td class="feat">Notification matrix + quiet hours</td><td class="note-cell">All 11 triggers from Handbook §8 wired to templates, 10 PM–7 AM quiet window except "live now".</td><td class="c"><span class="chip p2">P2</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F10</td></tr>
+<tr data-phase="3" data-owner="S"><td class="id">Q03</td><td class="feat">Load test + perf pass</td><td class="note-cell">Weekly-test peak at 8–10k concurrent, server-authoritative timer under load, index review, query budget on the admin tables.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">S06</td></tr>
+<tr data-phase="3" data-owner="S"><td class="id">Q04</td><td class="feat">Assamese QA pass</td><td class="note-cell">Every screen reviewed in অসমীয়া: overflow, line height, truncation, PDF rendering, push copy.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">M</span></td><td class="note-cell">F07</td></tr>
+<tr data-phase="3" data-owner="S"><td class="id">Q05</td><td class="feat">Store release + OTA</td><td class="note-cell">Play Store and App Store listings, Expo OTA channel, crash reporting, release checklist.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip both">Both</span></td><td class="c"><span class="chip sz">L</span></td><td class="note-cell">Q03</td></tr>
+<tr data-phase="3" data-owner="B"><td class="id">Q06</td><td class="feat">Admin training + ops docs</td><td class="note-cell">Short walkthroughs for whoever actually runs the console: creating a batch, granting access, publishing CA, reading escalations.</td><td class="c"><span class="chip p3">P3</span></td><td class="c"><span class="chip ownB">B</span></td><td class="c"><span class="chip sz">S</span></td><td class="note-cell">B07 B10</td></tr>
+
+</tbody>
+</table>
+</div>
+
+<h2 id="seams"><span class="n">05</span>Contract points</h2>
+<p class="lead">These are the seams where your two tracks meet. Each one is a place where a miscommunication becomes a rewrite, so agree the shape <i>before</i> the phase starts, not during it.</p>
+
+<ol class="contract">
+  <li><b>Journey config → journey plan.</b> B owns the config surface, A owns the plan generator. Agree the exact config object — weights, thresholds, earn rates, re-plan settings — as a versioned JSON shape in P1, even though the screens ship in P2. A should be able to build the generator against a fixture of that object while B is still building the form.</li>
+  <li><b>Engagement score → lead list → counselor.</b> All B, but the score must be reproducible: store the five components with E on every run, so a counselor question ("why is he hot?") never needs a developer to answer.</li>
+  <li><b>Doubts → teacher inbox.</b> All A, which is the point of the split. The only external dependency is notification dispatch (F10, B): agree the payload for "doubt answered" as <code>{ userId, clusterId, sessionId, t }</code> early, so A is not blocked waiting for a service.</li>
+  <li><b>Schedule created by B → consumed by A.</b> Agree that <code>schedule</code> rows carry <code>course_id</code> and <code>teacher_id</code> from day one, so the teacher app can filter without a new endpoint.</li>
+  <li><b>Access grants gate everything.</b> B owns grants; A's player, PDFs and mocks all depend on <code>hasAccess()</code>. Agree one server-side helper and never re-implement the check on the client. If A needs a video ID, the API gives it only when entitled — A should never filter on the client.</li>
+  <li><b>Mock submissions feed escalations.</b> A owns the mock engine and threshold detection on submit; B owns the escalation queue and forwarding. Agree that A writes an <code>escalation</code> row with weak chapters resolved server-side, so B's queue is pure read.</li>
+  <li><b>Events written by both.</b> A emits watch, doubt, mock, journey events; B emits lead, call, payment, access events. One naming convention, one <code>events</code> table, agreed in P1 or the analytics in P2 will be built twice.</li>
+</ol>
+
+<div class="note"><b>The split is balanced on purpose.</b> A carries 27 features and B carries 26, with 8 shared. Screen counts also land even (15 each), which means neither of you is blocked waiting on the other's UI. Re-check the balance at the end of P1 — feature counts do not capture difficulty, and S04, S06, J04, T03 and B04 are each a multi-week build on their own.</div>
+
+<div class="note"><b>How to actually run the split.</b> One shared staging database. One <code>main</code> branch, short-lived feature branches, no long-running branches on either side. A 15-minute stand-up a day and a 45-minute Thursday where you demo against staging — not against your local machine. If a row in the table is going to miss its phase, say so at Thursday, not at the end.</div>
+
+<h2 id="dod"><span class="n">06</span>Definition of done</h2>
+<p class="lead">A row is not done because the screen renders. It is done when all four of these are true.</p>
+
+<div class="grid2">
+  <div class="box"><b class="t">1 · It works on a slow Android phone</b><div class="sub">Tested on the cheapest device you own, on a throttled connection. Not on the simulator.</div></div>
+  <div class="box"><b class="t">2 · It works in both languages</b><div class="sub">Assamese copy does not clip, wrap badly or overflow a button. If you cannot read Assamese, ask someone who can before you mark it done.</div></div>
+  <div class="box"><b class="t">3 · The failure is defined</b><div class="sub">What happens with no network, an expired token, a revoked grant, a session that has already started, a mock that has already closed. Each is handled, not crashed.</div></div>
+  <div class="box"><b class="t">4 · The other person can run it</b><div class="sub">Seeded data on staging, a one-line way to log in as each role, and no secret handshake only you know.</div></div>
+</div>
+
+<h3>Per-phase exit checks</h3>
+<div class="tblwrap">
+<table>
+<thead><tr><th>Phase</th><th>Prove this before starting the next phase</th></tr></thead>
+<tbody>
+<tr><td class="c"><span class="chip p1">P1</span></td><td>A real payment link goes through Razorpay in test mode, the webhook grants access, the student watches to 90 % and the completion shows on the admin profile. One full loop, no manual database edits.</td></tr>
+<tr><td class="c"><span class="chip p2">P2</span></td><td>A doubt asked at 7:35 pm reaches the teacher's inbox, is marked answered in a live session, and the student's phone receives a push that opens the video at the answer second. Plus: a free user scores hot, is pushed to a counselor, called, and shows the call on their profile.</td></tr>
+<tr><td class="c"><span class="chip p3">P3</span></td><td>The Sunday test runs at 9 am with 10,000 simulated users and the timer does not drift; the app is live on Play Store with OTA working; an admin who has never seen the console can publish a CA chapter unaided.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="decide"><span class="n">07</span>Decisions to settle before sprint 1</h2>
+<p class="lead">Six things the two of you cannot decide alone, and one you can. Get the six answered in the first week; they will otherwise come back as rework in P2.</p>
+
+<div class="tblwrap">
+<table>
+<thead><tr><th>#</th><th>Question</th><th>Why it blocks</th><th>Ask</th></tr></thead>
+<tbody>
+<tr><td class="id">1</td><td class="feat">Does the weekly general test go to free users?</td><td class="note-cell">Changes access logic, mock entitlement and the value of the trial.</td><td class="note-cell">Product owner</td></tr>
+<tr><td class="id">2</td><td class="feat">Is a gated mock pass-mark a percentage, or just "attempted"?</td><td class="note-cell">Changes the unlock rule in the timeline builder and the student's next step.</td><td class="note-cell">Product owner</td></tr>
+<tr><td class="id">3</td><td class="feat">Can counselors see each other's leads?</td><td class="note-cell">Changes permissions, queries and the follow-up model in P2.</td><td class="note-cell">Ops lead</td></tr>
+<tr><td class="id">4</td><td class="feat">Are instalments fixed by the admin per student, or chosen at checkout?</td><td class="note-cell">Changes the payments model and who owns the outstanding amount.</td><td class="note-cell">Finance</td></tr>
+<tr><td class="id">5</td><td class="feat">Should the AI brief become "session notes" students can read after the session?</td><td class="note-cell">Turns an internal teacher tool into published content — different quality bar.</td><td class="note-cell">Product owner</td></tr>
+<tr><td class="id">6</td><td class="feat">Who writes and signs off Assamese copy?</td><td class="note-cell">Blocks Q04, and silently blocks every screen if unanswered.</td><td class="note-cell">Content lead</td></tr>
+<tr><td class="id">7</td><td class="feat">Yours: who owns the notification service and the design tokens?</td><td class="note-cell">Both are marked shared, which means nobody owns them. Pick one name each, this week.</td><td class="note-cell">Each other</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note warn"><b>The honest read on the plan.</b> 61 rows across three phases is roughly 19 weeks for two developers, and that assumes both are full-time on this and the content exists to put inside it. The likeliest failure is not the code — it is P1 running long because the course content is not ready, which pushes Journey in P2 into an empty product. If you want to de-risk it, cut B11, B12 and J10 from the first release and protect P1's content work instead.</div>
+
+<footer>
+  Scordemy LMS · Build plan v1 · 12 Dec 2026 &nbsp;·&nbsp; Derived from the clickable prototype and the Developer Handbook (screens, formulas and API surface). Pair this document with <code>Developer Handbook.html</code> for the reasoning behind each formula, and with <code>Scordemy LMS Prototype.html</code> for the intended behaviour of every screen.
+</footer>
+
+</main>
+</div>
+<script>
+(function(){
+  var state = { phase: 'all', owner: 'all' };
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#feat tbody tr[data-phase]'));
+  var groups = Array.prototype.slice.call(document.querySelectorAll('#feat tbody tr.grp'));
+  var count = document.getElementById('fcount');
+
+  function apply(){
+    var shown = 0;
+    rows.forEach(function(r){
+      var ok = (state.phase === 'all' || r.dataset.phase === state.phase)
+            && (state.owner === 'all' || r.dataset.owner === state.owner);
+      r.classList.toggle('hide', !ok);
+      if (ok) shown++;
+    });
+    /* hide a group header when every row beneath it is hidden */
+    groups.forEach(function(g){
+      var n = g.nextElementSibling, any = false;
+      while (n && !n.classList.contains('grp')) {
+        if (n.dataset && n.dataset.phase && !n.classList.contains('hide')) { any = true; break; }
+        n = n.nextElementSibling;
+      }
+      g.classList.toggle('hide', !any);
+    });
+    count.textContent = shown + (shown === 1 ? ' feature' : ' features');
+  }
+
+  document.querySelectorAll('.fbtn').forEach(function(b){
+    b.addEventListener('click', function(){
+      var f = b.dataset.f, v = b.dataset.v;
+      state[f] = v;
+      document.querySelectorAll('.fbtn[data-f="'+f+'"]').forEach(function(o){ o.classList.toggle('on', o === b); });
+      apply();
+    });
+  });
+
+  apply();
+})();
+</script>
+</body>
+</html>
