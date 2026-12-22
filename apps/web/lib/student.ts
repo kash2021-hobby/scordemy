@@ -72,6 +72,55 @@ export function initial(name: string | null) {
   return (firstName(name)[0] ?? "S").toUpperCase();
 }
 
+/** S06 · mocks — list row (server-presented), matching apps/api MockService.present(). */
+export type MockListItem = {
+  id: string;
+  title: string;
+  general: boolean;
+  minutes: number;
+  negMark: number;
+  questionCount: number;
+  opensAt: string | null;
+  closesAt: string;
+  phase: "not-open" | "open" | "closed";
+  remainingSeconds: number;
+  unlockGate: boolean;
+};
+
+export type MockQuestion = {
+  id: string;
+  text: string;
+  options: string[];
+  difficulty: string | null;
+};
+
+/** S06 · the start response — questions without answer keys, a server-authoritative clock. */
+export type MockStart = {
+  mock: { id: string; title: string; general: boolean; minutes: number; negMark: number };
+  attemptId: string;
+  questions: MockQuestion[];
+  answers: Record<string, number | null>;
+  closesAt: string;
+  serverNow: string;
+  remainingSeconds: number;
+  submitted: boolean;
+};
+
+export type MockResult = {
+  attempt: {
+    id: string;
+    submittedAt: string | null;
+    correct: number;
+    wrong: number;
+    score: number;
+    rank: number;
+    percentile: number;
+    accuracy: number | null;
+    attemptsCount: number;
+    negMark: number;
+  };
+};
+
 export function gkDay(day: string) {
   const date = new Date(`${day}T00:00:00+05:30`);
   return {

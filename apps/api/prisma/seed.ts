@@ -181,6 +181,78 @@ async function main() {
     },
   });
 
+  // Sample MCQs so the seeded "Motion & Energy" mock is actually startable.
+  // approved: true — the mock engine only serves approved questions.
+  await prisma.question.createMany({
+    data: [
+      {
+        mockId,
+        position: 1,
+        text: "A body stays at rest or keeps moving in a straight line unless…",
+        options: [
+          "a net force acts on it",
+          "its mass increases",
+          "friction disappears",
+          "it reaches terminal velocity",
+        ],
+        answerIdx: 0,
+        explanation: "Newton's first law: motion changes only when a net force acts.",
+        difficulty: "basic",
+        approved: true,
+      },
+      {
+        mockId,
+        position: 2,
+        text: "A force of 20 N moves a 4 kg body. What is the acceleration?",
+        options: ["5 m/s²", "8 m/s²", "2 m/s²", "0.2 m/s²"],
+        answerIdx: 0,
+        explanation: "a = F/m = 20 / 4 = 5 m/s². Convert to kg and m/s² before substituting.",
+        difficulty: "basic",
+        approved: true,
+      },
+      {
+        mockId,
+        position: 3,
+        text: "Every action has…",
+        options: [
+          "an equal and opposite reaction",
+          "a greater reaction over time",
+          "no reaction if the body is light",
+          "a reaction only in fluids",
+        ],
+        answerIdx: 0,
+        explanation: "Newton's third law: action and reaction are equal and opposite.",
+        difficulty: "basic",
+        approved: true,
+      },
+      {
+        mockId,
+        position: 4,
+        text: "A 60 N force acts through 10 m in 2 s. What is the power delivered?",
+        options: ["300 W", "150 W", "30 W", "600 W"],
+        answerIdx: 0,
+        explanation: "Work = F·d = 600 J; Power = Work/time = 600 / 2 = 300 W.",
+        difficulty: "intermediate",
+        approved: true,
+      },
+      {
+        mockId,
+        position: 5,
+        text: "Friction on a body rolling without slipping acts at the point of contact as…",
+        options: [
+          "static friction",
+          "kinetic friction",
+          "viscous drag",
+          "no friction at all",
+        ],
+        answerIdx: 0,
+        explanation: "Rolling without slipping means no relative motion at the contact point, so friction is static.",
+        difficulty: "intermediate",
+        approved: true,
+      },
+    ],
+  });
+
   await prisma.session.create({
     data: {
       id: sessionId,

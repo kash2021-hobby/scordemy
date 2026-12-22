@@ -346,6 +346,7 @@ model Mock {
 model Question {
   id          String  @id @default(uuid()) @db.Uuid
   mockId      String  @map("mock_id") @db.Uuid
+  position    Int     @default(0) @map("position")
   text        String
   options     Json
   answerIdx   Int     @map("answer_idx")
