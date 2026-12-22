@@ -11,8 +11,9 @@ import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { PullRefresh, usePullRefresh } from "./src/refresh";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput, type TextInputInstance } from "./src/type";
 import { api } from "./src/api";
@@ -50,6 +51,8 @@ export default function App() {
     JetBrainsMono_700Bold,
   });
 
+  const signOutSession = useCallback(() => setToken(null), []);
+
   useEffect(() => {
     readAccessToken()
       .then((stored) => setToken(stored))
@@ -61,7 +64,7 @@ export default function App() {
   }
   return (
     <SafeAreaProvider>
-      {!token ? <Login onSignedIn={setToken} /> : <Home token={token} onSignedOut={() => setToken(null)} />}
+      {!token ? <Login onSignedIn={setToken} /> : <Home token={token} onSignedOut={signOutSession} />}
     </SafeAreaProvider>
   );
 }
@@ -215,20 +218,21 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   const [notes, setNotes] = useState<OpenNotes | null>(null);
   const [batch, setBatch] = useState(false);
 
+  const refreshMe = useCallback(async () => {
+    try {
+      const user = await api<MeResponse>("/me", undefined, token);
+      setMe(user);
+    } catch {
+      await clearSession();
+      onSignedOut();
+    }
+  }, [token, onSignedOut]);
+
   useEffect(() => {
-    let cancelled = false;
-    api<MeResponse>("/me", undefined, token)
-      .then((user) => {
-        if (!cancelled) setMe(user);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        void clearSession().then(() => onSignedOut());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
+    void refreshMe();
+  }, [refreshMe]);
+
+  const { refreshing, onRefresh } = usePullRefresh(refreshMe);
 
   function selectTab(next: StudentTab) {
     setNotes(null);
@@ -292,14 +296,16 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
 
   if (me?.role === "student" && batch) {
     return (
-      <LinearGradient colors={[...gradients.screen]} style={{ flex: 1 }}>
-        <StudentBatch
-          token={token}
-          onOpenNotes={setNotes}
-          onBack={() => {
-            goBack();
-          }}
-        />
+      <LinearGradient colors={[...gradients.screen]} style={styles.shell}>
+        <View style={styles.body}>
+          <StudentBatch
+            token={token}
+            onOpenNotes={setNotes}
+            onBack={() => {
+              goBack();
+            }}
+          />
+        </View>
         <TabBar tab="home" onTab={selectTab} />
       </LinearGradient>
     );
@@ -309,35 +315,62 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   const admin = me?.role === "admin";
 
   return (
-    <LinearGradient colors={[...gradients.screen]} style={{ flex: 1 }}>
+    <LinearGradient colors={[...gradients.screen]} style={styles.shell}>
       <StatusBar style="dark" />
-      {student && tab === "home" ? (
-        <StudentHome token={token} me={me} onOpenNotes={setNotes} onTab={selectTab} onBatch={() => setBatch(true)} />
-      ) : null}
-      {student && tab === "gk" ? <StudentGk token={token} onOpenNotes={setNotes} /> : null}
-      {student && tab === "you" ? <StudentYou token={token} me={me} onSignOut={signOut} /> : null}
-      {student && tab === "journey" ? (
-        <View style={[styles.page, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.pageTitle}>Journey</Text>
-          <Text style={styles.pageSub}>Journey opens in a later phase. Home, batch, GK, and You are ready now.</Text>
-        </View>
-      ) : null}
-      {student && tab === "mocks" ? (
-        <View style={[styles.page, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.pageTitle}>Mock tests</Text>
-          <Text style={styles.pageSub}>Mock tests open from the learning track. The batch timeline already lists each mock.</Text>
-        </View>
-      ) : null}
-      {admin ? <AdminTimelineCompanion token={token} onSignOut={signOut} /> : null}
-      {!student && !admin ? (
-        <View style={[styles.page, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.pageTitle}>{me?.name ?? "Scordemy"}</Text>
-          <Text style={styles.pageSub}>{`Signed in as ${me?.role ?? "staff"}.`}</Text>
-          <Pressable onPress={() => void signOut()}>
-            <Text style={styles.link}>Log out</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      <View style={styles.body}>
+        {student && tab === "home" ? (
+          <StudentHome
+            token={token}
+            me={me}
+            onOpenNotes={setNotes}
+            onTab={selectTab}
+            onBatch={() => setBatch(true)}
+            onRefreshMe={refreshMe}
+          />
+        ) : null}
+        {student && tab === "gk" ? <StudentGk token={token} onOpenNotes={setNotes} /> : null}
+        {student && tab === "you" ? <StudentYou token={token} me={me} onSignOut={signOut} onRefreshMe={refreshMe} /> : null}
+        {student && tab === "journey" ? (
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, flexGrow: 1 }]}
+            alwaysBounceVertical
+            overScrollMode="always"
+            refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+          >
+            <Text style={styles.pageTitle}>Journey</Text>
+            <Text style={styles.pageSub}>Journey opens in a later phase. Home, batch, GK, and You are ready now.</Text>
+          </ScrollView>
+        ) : null}
+        {student && tab === "mocks" ? (
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, flexGrow: 1 }]}
+            alwaysBounceVertical
+            overScrollMode="always"
+            refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+          >
+            <Text style={styles.pageTitle}>Mock tests</Text>
+            <Text style={styles.pageSub}>Mock tests open from the learning track. The batch timeline already lists each mock.</Text>
+          </ScrollView>
+        ) : null}
+        {admin ? <AdminTimelineCompanion token={token} onSignOut={signOut} /> : null}
+        {!student && !admin ? (
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, flexGrow: 1 }]}
+            alwaysBounceVertical
+            overScrollMode="always"
+            refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+          >
+            <Text style={styles.pageTitle}>{me?.name ?? "Scordemy"}</Text>
+            <Text style={styles.pageSub}>{`Signed in as ${me?.role ?? "staff"}.`}</Text>
+            <Pressable onPress={() => void signOut()}>
+              <Text style={styles.link}>Log out</Text>
+            </Pressable>
+          </ScrollView>
+        ) : null}
+      </View>
       {student ? <TabBar tab={tab} onTab={selectTab} /> : null}
     </LinearGradient>
   );
@@ -345,6 +378,8 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, padding: 24, paddingTop: 72 },
+  shell: { flex: 1 },
+  body: { flex: 1 },
   loginShell: { flex: 1, overflow: "hidden" },
   login: { flexGrow: 1, paddingHorizontal: 22 },
   bloomA: {
@@ -432,7 +467,7 @@ const styles = StyleSheet.create({
   centerHint: { color: colors.mut, marginTop: 12, fontSize: 12.5, textAlign: "center", lineHeight: 18 },
   shieldRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingBottom: 8 },
   shield: { color: colors.green, fontWeight: "700", fontSize: 12.5 },
-  page: { flex: 1, paddingHorizontal: 16, paddingTop: 64 },
+  page: { paddingHorizontal: 16, paddingTop: 64 },
   pageTitle: { fontSize: 20, fontWeight: "800", color: colors.ink, letterSpacing: -0.2 },
   pageSub: { color: colors.mut, marginTop: 8, lineHeight: 20, fontSize: 14 },
   link: { color: colors.blue, fontWeight: "700", marginTop: 16, fontSize: 14 },

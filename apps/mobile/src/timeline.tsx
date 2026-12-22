@@ -1,7 +1,7 @@
 import { colors, gradients } from "./tokens";
 import { sampleIds } from "./types";
 import type { MeResponse } from "./types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +9,7 @@ import Svg, { Circle } from "react-native-svg";
 import { api, rewriteLocalApiUrl } from "./api";
 import type { StudentTab } from "./chrome";
 import { Icon, type IconName } from "./icons";
+import { PullRefresh, usePullRefresh } from "./refresh";
 import { Text } from "./type";
 
 type Billing = {
@@ -160,29 +161,41 @@ export function StudentHome({
   onOpenNotes,
   onTab,
   onBatch,
+  onRefreshMe,
 }: {
   token: string;
   me: MeResponse | null;
   onOpenNotes: (notes: OpenNotes) => void;
   onTab: (tab: StudentTab) => void;
   onBatch: () => void;
+  onRefreshMe?: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
   const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [gk, setGk] = useState<GkChapter[]>([]);
 
-  useEffect(() => {
-    api<Billing>("/me/billing", undefined, token)
-      .then(setBilling)
-      .catch(() => undefined);
-    api<GkChapter[]>("/gk", undefined, token)
-      .then(setGk)
-      .catch(() => undefined);
-    api<StudentTimeline>(`/courses/${sampleIds.courseId}/timeline`, undefined, token)
-      .then(setTimeline)
-      .catch(() => setTimeline(null));
+  const load = useCallback(async () => {
+    const [billingResult, gkResult, timelineResult] = await Promise.allSettled([
+      api<Billing>("/me/billing", undefined, token),
+      api<GkChapter[]>("/gk", undefined, token),
+      api<StudentTimeline>(`/courses/${sampleIds.courseId}/timeline`, undefined, token),
+    ]);
+    if (billingResult.status === "fulfilled") setBilling(billingResult.value);
+    if (gkResult.status === "fulfilled") setGk(gkResult.value);
+    if (timelineResult.status === "fulfilled") setTimeline(timelineResult.value);
   }, [token]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const refresh = useCallback(async () => {
+    await load();
+    if (onRefreshMe) await onRefreshMe();
+  }, [load, onRefreshMe]);
+
+  const { refreshing, onRefresh } = usePullRefresh(refresh);
 
   const continueItem =
     timeline?.items.find((item) => item.type === "video" && !item.locked && !item.done) ??
@@ -192,7 +205,13 @@ export function StudentHome({
   const stamp = today ? gkDay(today.date) : null;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.homeContent}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.homeContent}
+      alwaysBounceVertical
+      overScrollMode="always"
+      refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+    >
       <LinearGradient colors={[...gradients.hero]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 8 }]}>
         <View style={styles.bloomA} />
         <View style={styles.bloomB} />
@@ -323,20 +342,32 @@ export function StudentBatch({
   const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api<StudentTimeline>(`/courses/${courseId}/timeline`, undefined, token)
-      .then((next) => {
-        setTimeline(next);
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        setTimeline(null);
-        setError(err instanceof Error ? err.message : "No access");
-      });
+  const load = useCallback(async () => {
+    try {
+      const next = await api<StudentTimeline>(`/courses/${courseId}/timeline`, undefined, token);
+      setTimeline(next);
+      setError(null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No access");
+    }
   }, [courseId, token]);
 
+  useEffect(() => {
+    setTimeline(null);
+    setError(null);
+    void load();
+  }, [courseId, token, load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
+      alwaysBounceVertical
+      overScrollMode="always"
+      refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+    >
       <Pressable onPress={onBack} style={styles.backRow}>
         <Icon name="chevL" size={18} color={colors.blue} />
         <Text style={styles.back}>Home</Text>
@@ -439,14 +470,26 @@ export function StudentBatch({
 export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: (notes: OpenNotes) => void }) {
   const insets = useSafeAreaInsets();
   const [gk, setGk] = useState<GkChapter[]>([]);
-  useEffect(() => {
-    api<GkChapter[]>("/gk", undefined, token)
-      .then(setGk)
-      .catch(() => undefined);
+  const load = useCallback(async () => {
+    try {
+      setGk(await api<GkChapter[]>("/gk", undefined, token));
+    } catch {
+      // Keep the chapters already on screen if a refresh fails.
+    }
   }, [token]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const { refreshing, onRefresh } = usePullRefresh(load);
   const pages = gk.reduce((sum, chapter) => sum + chapter.pages, 0);
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
+      alwaysBounceVertical
+      overScrollMode="always"
+      refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+    >
       <Text style={styles.heading}>GK & CA</Text>
       <LinearGradient colors={[...gradients.gk]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gkHero}>
         <View style={styles.gkBook} />
@@ -487,20 +530,38 @@ export function StudentYou({
   token,
   me,
   onSignOut,
+  onRefreshMe,
 }: {
   token: string;
   me: MeResponse | null;
   onSignOut: () => Promise<void>;
+  onRefreshMe?: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
   const [billing, setBilling] = useState<Billing | null>(null);
-  useEffect(() => {
-    api<Billing>("/me/billing", undefined, token)
-      .then(setBilling)
-      .catch(() => undefined);
+  const load = useCallback(async () => {
+    try {
+      setBilling(await api<Billing>("/me/billing", undefined, token));
+    } catch {
+      // Keep the billing card already on screen if a refresh fails.
+    }
   }, [token]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const refresh = useCallback(async () => {
+    await load();
+    if (onRefreshMe) await onRefreshMe();
+  }, [load, onRefreshMe]);
+  const { refreshing, onRefresh } = usePullRefresh(refresh);
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
+      alwaysBounceVertical
+      overScrollMode="always"
+      refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+    >
       <View style={styles.youHead}>
         <Text style={styles.heading}>You</Text>
         <Pressable style={styles.iconBtn} onPress={() => void onSignOut()}>
@@ -586,29 +647,42 @@ export function AdminTimelineCompanion({ token, onSignOut }: { token: string; on
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api<AdminTimeline>(`/admin/courses/${sampleIds.courseId}/timeline`, undefined, token)
-      .then(setTimeline)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load"));
-    api<AuditPage>("/admin/audit?pageSize=12", undefined, token)
-      .then((page) => setAudit(page.data))
-      .catch(() => undefined);
-    api<StaffPage>("/admin/staff?pageSize=20", undefined, token)
-      .then((page) => setStaff(page.data))
-      .catch(() => undefined);
-    api<ScheduleRow[]>("/admin/schedule", undefined, token)
-      .then(setSchedule)
-      .catch(() => undefined);
-    api<PaidPage>("/admin/students?pageSize=20", undefined, token)
-      .then((page) => setPaid(page.data))
-      .catch(() => undefined);
-    api<Dashboard>("/admin/dashboard", undefined, token)
-      .then(setDashboard)
-      .catch(() => undefined);
+  const load = useCallback(async () => {
+    const [timelineResult, auditResult, staffResult, scheduleResult, paidResult, dashboardResult] = await Promise.allSettled([
+      api<AdminTimeline>(`/admin/courses/${sampleIds.courseId}/timeline`, undefined, token),
+      api<AuditPage>("/admin/audit?pageSize=12", undefined, token),
+      api<StaffPage>("/admin/staff?pageSize=20", undefined, token),
+      api<ScheduleRow[]>("/admin/schedule", undefined, token),
+      api<PaidPage>("/admin/students?pageSize=20", undefined, token),
+      api<Dashboard>("/admin/dashboard", undefined, token),
+    ]);
+    if (timelineResult.status === "fulfilled") {
+      setTimeline(timelineResult.value);
+      setError(null);
+    } else {
+      setError(timelineResult.reason instanceof Error ? timelineResult.reason.message : "Could not load");
+    }
+    if (auditResult.status === "fulfilled") setAudit(auditResult.value.data);
+    if (staffResult.status === "fulfilled") setStaff(staffResult.value.data);
+    if (scheduleResult.status === "fulfilled") setSchedule(scheduleResult.value);
+    if (paidResult.status === "fulfilled") setPaid(paidResult.value.data);
+    if (dashboardResult.status === "fulfilled") setDashboard(dashboardResult.value);
   }, [token]);
 
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const { refreshing, onRefresh } = usePullRefresh(load);
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={{ paddingBottom: 32, flexGrow: 1 }}
+      alwaysBounceVertical
+      overScrollMode="always"
+      refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
+    >
       <View style={[styles.adminHero, { paddingTop: insets.top + 12 }]}>
         <View style={styles.heroRow}>
           <View style={{ flex: 1 }}>
@@ -704,8 +778,8 @@ export function AdminTimelineCompanion({ token, onSignOut }: { token: string; on
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "transparent" },
-  homeContent: { paddingBottom: 20 },
-  content: { padding: 16, paddingBottom: 32 },
+  homeContent: { paddingBottom: 20, flexGrow: 1 },
+  content: { padding: 16, paddingBottom: 32, flexGrow: 1 },
   hero: {
     paddingHorizontal: 16,
     paddingBottom: 18,

@@ -95,15 +95,12 @@ export default function LoginPage() {
   return (
     <div className="login-web">
       <section className="login-web-hero">
-        <div className="login-mark">S</div>
-        <div style={{ marginTop: "auto", position: "relative", zIndex: 1 }}>
-          <h1>
-            Scordemy
-            <br />
-            <span style={{ color: "#d6ecff" }}>Learn for Assam&apos;s government exams.</span>
-          </h1>
-          <p className="lead">Learn for Assam&apos;s government exams, in Assamese and English.</p>
-        </div>
+        <img className="login-logo" src="/scordemy-logo.png" alt="Scordemy" />
+        <img
+          className="login-hero-art"
+          src="/login-hero.png"
+          alt="The exam won't wait. Start the right batch today."
+        />
       </section>
       <section className="login-web-form">
         <form onSubmit={send}>

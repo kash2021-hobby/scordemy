@@ -15,30 +15,33 @@ a { color: inherit; text-decoration: none; }
   grid-template-columns: 1.1fr 1fr;
 }
 .login-web-hero {
-  background: linear-gradient(160deg, #1b60d8 0%, #3d82ec 62%, #4e9bf0 100%);
+  background: linear-gradient(180deg, #3277e5 0%, #3d82ec 48%, #4a96ee 100%);
   color: #fff;
-  padding: 48px 56px;
+  padding: 48px 56px 0;
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
 }
-.login-web-hero .login-mark {
-  background: #fff;
-  color: #1b60d8;
-  box-shadow: none;
+.login-logo {
+  height: 52px;
+  width: auto;
+  align-self: flex-start;
   position: relative;
   z-index: 1;
 }
-.login-web-hero::after {
-  content: "";
-  position: absolute;
-  right: -90px;
-  top: -110px;
-  width: 250px;
-  height: 250px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 55%, rgba(120, 232, 180, 0.55), rgba(120, 232, 180, 0.14) 55%, transparent 72%);
+.login-hero-art {
+  margin-top: auto;
+  width: calc(100% + 112px);
+  max-width: none;
+  height: auto;
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin-left: -56px;
+  margin-right: -56px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 42px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 42px);
 }
 .login-web-form {
   background: #fff;
@@ -159,8 +162,14 @@ a { color: inherit; text-decoration: none; }
 }
 @media (max-width: 860px) {
   .login-web { grid-template-columns: 1fr; }
-  .login-web-hero { min-height: 220px; padding: 28px 24px; }
-  .login-web h1 { font-size: 28px; }
+  .login-web-hero { min-height: 0; padding: 28px 24px 0; }
+  .login-logo { height: 44px; }
+  .login-hero-art {
+    margin-top: 24px;
+    width: calc(100% + 48px);
+    margin-left: -24px;
+    margin-right: -24px;
+  }
   .stu { flex-direction: column; }
   .stu-side { width: 100%; }
   .stu-tiles { grid-template-columns: 1fr 1fr; }
