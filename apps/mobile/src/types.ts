@@ -42,4 +42,6 @@ export type CourseAccessResponse = {
 /** Must match apps/api/src/types.ts sampleIds. */
 export const sampleIds = {
   courseId: "01900000-0000-7000-8000-000000000011",
+  notesFileId: "01900000-0000-7000-8000-000000000031",
+  gkFileId: "01900000-0000-7000-8000-000000000032",
 } as const;

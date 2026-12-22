@@ -143,14 +143,17 @@ model Course {
 }
 
 model TimelineItem {
-  id        String       @id @default(uuid()) @db.Uuid
-  courseId  String       @map("course_id") @db.Uuid
-  type      TimelineType
-  refId     String       @map("ref_id") @db.Uuid
-  position  Float
-  releaseAt DateTime?    @map("release_at")
-  visible   Boolean      @default(true)
-  course    Course       @relation(fields: [courseId], references: [id])
+  id             String       @id @default(uuid()) @db.Uuid
+  courseId       String       @map("course_id") @db.Uuid
+  type           TimelineType
+  refId          String       @map("ref_id") @db.Uuid
+  position       Float
+  title          String?
+  releaseAt      DateTime?    @map("release_at")
+  visible        Boolean      @default(true)
+  freePreview    Boolean      @default(false) @map("free_preview")
+  notifyStudents Boolean      @default(false) @map("notify_students")
+  course         Course       @relation(fields: [courseId], references: [id])
 
   @@index([courseId, position])
   @@map("timeline_items")

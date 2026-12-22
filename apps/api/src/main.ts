@@ -6,10 +6,10 @@ import { AppModule } from "./app.module";
 import { ApiExceptionFilter } from "./common/api-exception.filter";
 
 export async function createApp() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
   app.enableCors({
-    origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+    origin: [process.env.WEB_ORIGIN ?? "http://localhost:3000", "http://localhost:8081"],
     credentials: true,
   });
   app.useGlobalPipes(

@@ -2,11 +2,18 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AccessModule } from "./access/access.module";
 import { AuditModule } from "./audit/audit.module";
+import { DashboardModule } from "./dashboard/dashboard.module";
 import { AuthModule } from "./auth/auth.module";
 import { EventsModule } from "./events/events.module";
+import { FilesModule } from "./files/files.module";
+import { GkModule } from "./gk/gk.module";
 import { HealthController } from "./health.controller";
 import { LearningModule } from "./learning/learning.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { ScheduleModule } from "./schedule/schedule.module";
+import { StudentsModule } from "./students/students.module";
+import { TimelineModule } from "./timeline/timeline.module";
 
 @Module({
   imports: [
@@ -16,6 +23,13 @@ import { PrismaModule } from "./prisma/prisma.module";
     EventsModule,
     AuthModule,
     AccessModule,
+    FilesModule,
+    GkModule,
+    TimelineModule,
+    ScheduleModule,
+    StudentsModule,
+    DashboardModule,
+    PaymentsModule,
     LearningModule,
   ],
   controllers: [HealthController],

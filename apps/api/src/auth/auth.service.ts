@@ -2,7 +2,6 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
-  Logger,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -12,6 +11,7 @@ import type { AuthUser } from "../types";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { hashSecret, randomOtp, randomToken } from "./crypto";
+import { OtpDeliveryService } from "./otp-delivery.service";
 import {
   ACCESS_TTL_SECONDS,
   OTP_TTL_MS,
@@ -26,13 +26,12 @@ const RESEND_AFTER_SECONDS = 30;
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly audit: AuditService,
+    private readonly otpDelivery: OtpDeliveryService,
   ) {}
 
   async sendOtp(phoneInput: string, deviceFingerprint: string) {
@@ -64,9 +63,7 @@ export class AuthService {
       },
     });
 
-    if (this.config.get<string>("NODE_ENV") !== "production") {
-      this.logger.log(`OTP for ${phone}: ${code}`);
-    }
+    await this.otpDelivery.send(phone, code);
 
     return { sent: true as const, resendAfterSeconds: RESEND_AFTER_SECONDS };
   }

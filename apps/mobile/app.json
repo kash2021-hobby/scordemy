@@ -6,12 +6,20 @@
     "version": "0.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "ios": { "supportsTablet": true, "bundleIdentifier": "in.scordemy.app" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.scordemy.app"
+    },
     "android": {
       "package": "in.scordemy.app",
-      "adaptiveIcon": { "backgroundColor": "#1B60D8" }
+      "adaptiveIcon": {
+        "backgroundColor": "#1B60D8"
+      }
     },
-    "plugins": ["expo-secure-store"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-font"
+    ]
   }
 }

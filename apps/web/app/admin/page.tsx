@@ -1,53 +1,117 @@
 "use client";
 
-import { colors } from "../../lib/tokens";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { api, peekApi } from "../../lib/api";
 
-const links = ["Dashboard", "Students", "Courses", "Payments"];
+type Dashboard = {
+  collectedToday: number;
+  collectedYesterday: number;
+  newPaidThisWeek: number;
+  paidStudents: number;
+  outstanding: number;
+  activity: Array<{ day: string; logins: number }>;
+  attention: Array<{ kind: string; title: string; detail: string; href: string }>;
+};
 
-export default function AdminPage() {
-  const router = useRouter();
-  const [name, setName] = useState("Admin");
+function rupees(amount: number) {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+export default function AdminDashboardPage() {
+  const [data, setData] = useState<Dashboard | null>(() => peekApi<Dashboard>("/admin/dashboard"));
+  const [error, setError] = useState<string | null>(null);
+  const today = new Date().toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   useEffect(() => {
-    api<{ name: string | null; role: string }>("/me")
-      .then((user) => {
-        if (user.role !== "admin") router.replace("/");
-        setName(user.name ?? "Admin");
-      })
-      .catch(() => router.replace("/"));
-  }, [router]);
+    api<Dashboard>("/admin/dashboard")
+      .then(setData)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the dashboard"));
+  }, []);
+
+  const peak = Math.max(1, ...(data?.activity.map((row) => row.logins) ?? [1]));
+  const delta =
+    data && data.collectedYesterday > 0
+      ? Math.round(((data.collectedToday - data.collectedYesterday) / data.collectedYesterday) * 100)
+      : null;
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      <aside style={{ width: 220, background: colors.blue, color: colors.white, padding: 18 }}>
-        <strong>Scordemy</strong>
-        <nav style={{ display: "grid", gap: 8, marginTop: 24 }}>
-          {links.map((link) => (
-            <span key={link} style={{ opacity: 0.9, fontSize: 14 }}>
-              {link}
-            </span>
-          ))}
-        </nav>
-      </aside>
-      <main style={{ flex: 1, padding: 28 }}>
-        <h1 style={{ marginTop: 0 }}>Admin console</h1>
-        <p style={{ color: colors.mut }}>
-          Signed in as {name}. Course builder, payments, and access grants are the next growth-and-ops
-          features. This frame is empty on purpose.
-        </p>
-        <button
-          onClick={async () => {
-            await api("/auth/logout", { method: "POST", body: JSON.stringify({}) });
-            router.replace("/");
-          }}
-          style={{ height: 36, borderRadius: 10, border: `1px solid ${colors.line}`, background: colors.white }}
-        >
-          Log out
-        </button>
-      </main>
-    </div>
+    <>
+      <div className="adm-h">
+        <div>
+          <h4>Dashboard</h4>
+          <div className="sub">Today · {today} · collected today and new paid this week</div>
+        </div>
+      </div>
+      {error ? <p style={{ color: "#ce3f45", fontSize: 12 }}>{error}</p> : null}
+      <div className="kpis">
+        <div className="kpi">
+          <div className="lb">Collected today</div>
+          <b>{rupees(data?.collectedToday ?? 0)}</b>
+          <div className="dl">{delta === null ? "vs yesterday" : `${delta}% vs yesterday`}</div>
+        </div>
+        <div className="kpi">
+          <div className="lb">New paid this week</div>
+          <b>{data?.newPaidThisWeek ?? 0}</b>
+          <div className="dl">first payment this India week</div>
+        </div>
+        <Link href="/admin/students" className="kpi">
+          <div className="lb">Paid students</div>
+          <b>{data?.paidStudents ?? 0}</b>
+          <div className="dl">open the paid list</div>
+        </Link>
+        <div className="kpi">
+          <div className="lb">Outstanding</div>
+          <b>{rupees(data?.outstanding ?? 0)}</b>
+          <div className="dl amber">total fee minus payments</div>
+        </div>
+      </div>
+      <div className="adm-cols">
+        <div className="panel">
+          <h5>Logins · 14 days</h5>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, padding: 12 }}>
+            {(data?.activity ?? []).map((row, index, all) => (
+              <div
+                key={row.day}
+                style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}
+              >
+                <div
+                  style={{
+                    width: "100%",
+                    height: `${Math.max(6, (row.logins / peak) * 100)}%`,
+                    background: index === all.length - 1 ? "#1b60d8" : "#e3eefd",
+                    borderRadius: "6px 6px 2px 2px",
+                  }}
+                />
+                <span style={{ fontSize: 11, color: "#8c99a9" }}>{row.day.slice(8)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="panel">
+          <h5>Needs attention</h5>
+          {(data?.attention ?? []).length === 0 ? (
+            <div className="fieldrow">
+              <span>Nothing waiting on money, access, or this week’s classes.</span>
+            </div>
+          ) : (
+            data?.attention.map((row) => (
+              <Link key={`${row.kind}-${row.detail}`} href={row.href} className="fieldrow">
+                <span>
+                  <b>{row.title}</b>
+                  <div style={{ color: "#8c99a9" }}>{row.detail}</div>
+                </span>
+                <span>›</span>
+              </Link>
+            ))
+          )}
+        </div>
+      </div>
+    </>
   );
 }

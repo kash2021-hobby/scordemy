@@ -1,48 +1,262 @@
 "use client";
 
-import { colors } from "../../lib/tokens";
-import { sampleIds, type CourseAccessResponse } from "../../lib/types";
+import { Icon } from "../../components/icons";
+import { api, peekApi, readCachedMe } from "../../lib/api";
+import {
+  type Billing,
+  type GkChapter,
+  type Me,
+  type Timeline,
+  dueLabel,
+  firstName,
+  gkDay,
+  greetingNow,
+} from "../../lib/student";
+import { sampleIds } from "../../lib/types";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api } from "../../lib/api";
 
-export default function StudentPage() {
+export default function StudentHomePage() {
   const router = useRouter();
-  const [detail, setDetail] = useState<string | null>(null);
+  const cachedMe = readCachedMe();
+  const [me, setMe] = useState<Me | null>(cachedMe?.role === "student" ? cachedMe : null);
+  const [timeline, setTimeline] = useState<Timeline | null>(() =>
+    peekApi<Timeline>(`/courses/${sampleIds.courseId}/timeline`),
+  );
+  const [billing, setBilling] = useState<Billing | null>(() => peekApi<Billing>("/me/billing"));
+  const [gk, setGk] = useState<GkChapter[]>(() => peekApi<GkChapter[]>("/gk") ?? []);
 
   useEffect(() => {
-    api<{ role: string }>("/me")
+    api<Me>("/me")
       .then((user) => {
         if (user.role !== "student") router.replace("/");
+        else setMe(user);
       })
       .catch(() => router.replace("/"));
   }, [router]);
 
+  useEffect(() => {
+    api<Billing>("/me/billing")
+      .then(setBilling)
+      .catch(() => undefined);
+    api<GkChapter[]>("/gk")
+      .then(setGk)
+      .catch(() => undefined);
+    api<Timeline>(`/courses/${sampleIds.courseId}/timeline`)
+      .then(setTimeline)
+      .catch(() => setTimeline(null));
+  }, []);
+
+  const continueItem =
+    timeline?.items.find((item) => item.type === "video" && !item.locked && !item.done) ??
+    timeline?.items.find((item) => item.type === "video" && !item.locked);
+  const mocks = timeline?.items.filter((item) => item.type === "mock").length ?? 0;
+  const today = gk[0];
+  const todayStamp = today ? gkDay(today.date) : null;
+
   return (
-    <main style={{ maxWidth: 560, margin: "48px auto", padding: 24 }}>
-      <h1>Student</h1>
-      <p style={{ color: colors.mut }}>Student web shell. The learning track builds this.</p>
-      <button
-        onClick={async () => {
-          try {
-            const course = await api<CourseAccessResponse>(`/courses/${sampleIds.courseId}`);
-            setDetail(`${course.name} · ${course.videos.length} video`);
-          } catch (error) {
-            setDetail(error instanceof Error ? error.message : "No access");
-          }
-        }}
-        style={{
-          height: 36,
-          border: 0,
-          borderRadius: 10,
-          background: colors.blue,
-          color: colors.white,
-          fontWeight: 700,
-        }}
-      >
-        Check sample course
-      </button>
-      {detail ? <p>{detail}</p> : null}
-    </main>
+    <div style={{ display: "grid", gap: 18 }}>
+      <div className="stu-hero">
+        <div className="bloom b1" />
+        <div className="bloom b2" />
+        <div className="rel">
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 14, color: "#5b6b7e", fontWeight: 600 }}>
+              {greetingNow()}, {me ? firstName(me.name) : "…"}
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>Continue your batch.</div>
+          </div>
+          <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>
+            {timeline ? (
+              <span className="chip b stu-chip">
+                <Icon name="layers" size={12} color="#1b60d8" /> {timeline.course.batchName}
+              </span>
+            ) : null}
+          </div>
+          <div className="lbl" style={{ fontSize: 11.5, marginBottom: 9 }}>
+            Continue where you stopped
+          </div>
+          {continueItem && timeline ? (
+            <Link
+              href="/student/batch"
+              className="stu-card"
+              style={{ padding: 11, display: "flex", gap: 12, alignItems: "center" }}
+            >
+              <div
+                style={{
+                  width: 78,
+                  height: 56,
+                  borderRadius: 13,
+                  background: "linear-gradient(140deg,#4E9BF0,#2F7BE0)",
+                  display: "grid",
+                  placeItems: "center",
+                  flex: "none",
+                }}
+              >
+                <Icon name="play" size={17} color="#fff" />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: "#5b6b7e" }}>
+                  {timeline.course.name} · Video {continueItem.videoN}
+                </div>
+                <div style={{ fontSize: 14.5, fontWeight: 800, margin: "2px 0 8px", letterSpacing: "-.01em" }}>
+                  {continueItem.title}
+                </div>
+                <div className="bar">
+                  <i style={{ width: `${continueItem.progressPct ?? 0}%`, background: "#1b60d8" }} />
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  color: "#1b60d8",
+                  background: "#e3eefd",
+                  borderRadius: 999,
+                  padding: "3px 8px",
+                }}
+              >
+                {continueItem.progressPct ?? 0}%
+              </div>
+            </Link>
+          ) : (
+            <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
+              {timeline ? "You are up to date on this course." : "Your batch timeline opens after access is granted."}
+            </div>
+          )}
+        </div>
+      </div>
+      {billing?.next ? (
+        <div
+          className="stu-card"
+          style={{
+            padding: "12px 13px",
+            display: "flex",
+            gap: 11,
+            alignItems: "center",
+            background: "linear-gradient(120deg,#EAF8F0,#F7FDF9)",
+            borderColor: "#CDEBDC",
+          }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: "#fff",
+              border: "1px solid #CFEBDC",
+              display: "grid",
+              placeItems: "center",
+              flex: "none",
+            }}
+          >
+            <Icon name="cal" size={17} color="#0f7f4b" />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0B4A2E" }}>
+              Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}
+            </div>
+            <div style={{ fontSize: 12, color: "#3E6B57" }}>Due {dueLabel(billing.next.dueDate)} · keeps your access active</div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const link = await api<{ url: string }>("/me/billing/pay", {
+                method: "POST",
+                body: JSON.stringify({ instalmentId: billing.next?.id }),
+              });
+              window.open(link.url, "_blank", "noopener,noreferrer");
+            }}
+            style={{
+              height: 32,
+              padding: "0 13px",
+              border: 0,
+              borderRadius: 10,
+              background: "#0f7f4b",
+              color: "#fff",
+              fontWeight: 800,
+              fontSize: 12.5,
+            }}
+          >
+            Pay
+          </button>
+        </div>
+      ) : null}
+      <div className="stu-tiles">
+        <Link href="/student/gk" className="stu-card stu-tile">
+          <div style={{ width: 38, height: 38, borderRadius: 12, background: "#1A75BC18", display: "grid", placeItems: "center" }}>
+            <Icon name="book" size={19} color="#1A75BC" />
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>GK today</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>{gk.length} new</div>
+          </div>
+        </Link>
+        <Link href="/student/mocks" className="stu-card stu-tile">
+          <div style={{ width: 38, height: 38, borderRadius: 12, background: "#7A4FD618", display: "grid", placeItems: "center" }}>
+            <Icon name="clip" size={19} color="#7A4FD6" />
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Mock tests</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>{mocks} on the timeline</div>
+          </div>
+        </Link>
+        <Link href="/student/batch" className="stu-card stu-tile">
+          <div style={{ width: 38, height: 38, borderRadius: 12, background: "#C2410C18", display: "grid", placeItems: "center" }}>
+            <Icon name="layers" size={19} color="#C2410C" />
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>My batch</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>
+              {timeline?.courses.length ?? 0} {timeline?.courses.length === 1 ? "course" : "courses"}
+            </div>
+          </div>
+        </Link>
+        <div className="stu-card stu-tile">
+          <div style={{ width: 38, height: 38, borderRadius: 12, background: "#15924A18", display: "grid", placeItems: "center" }}>
+            <Icon name="help" size={19} color="#15924A" />
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>My doubts</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>Opens with the learning track</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div className="stu-sec">
+          <h3>Today&apos;s current affairs</h3>
+          <Link href="/student/gk">Open book</Link>
+        </div>
+        {today && todayStamp ? (
+          <button
+            type="button"
+            className="stu-card"
+            onClick={() => {
+              if (!today.pdfId) return;
+              const query = new URLSearchParams({ fileId: today.pdfId, title: today.title, pages: String(today.pages) });
+              router.push(`/student/notes?${query.toString()}`);
+            }}
+            style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", width: "100%", textAlign: "left", border: 0 }}
+          >
+            <div style={{ width: 46, textAlign: "center", flex: "none" }}>
+              <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{todayStamp.d}</div>
+              <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>{todayStamp.m}</div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <span className="chip b" style={{ height: 20, fontSize: 10.5 }}>
+                NEW
+              </span>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 5 }}>{today.title}</div>
+              <div style={{ fontSize: 12, color: "#5b6b7e" }}>{today.pages} pages</div>
+            </div>
+          </button>
+        ) : (
+          <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
+            No current-affairs chapter is published yet.
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

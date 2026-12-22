@@ -30,7 +30,7 @@ cd apps/mobile && pnpm start
 
 The API is on port 3001. OpenAPI is at [http://localhost:3001/docs](http://localhost:3001/docs). The web shell is on port 3000.
 
-Copy `.env.example` if `apps/api/.env` is missing. In development the API prints each OTP in its log. There is no fixed code.
+Copy `.env.example` if `apps/api/.env` is missing. Login codes are meant for WhatsApp Business API. Until those credentials are set, development prints each OTP in the API log. There is no fixed code. Lesson videos stay on YouTube. PDFs and images use 10-minute signed URLs. Razorpay payment links need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Until those are set, development opens a local checkout page.
 
 On a physical phone, set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env` to your computer's LAN address. An Android emulator uses `http://10.0.2.2:3001`.
 

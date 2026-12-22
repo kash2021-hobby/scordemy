@@ -7,15 +7,16 @@
     "start": "node dist/main.js",
     "build": "nest build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/auth/phone.test.ts src/auth/otp.logic.test.ts src/access/access.logic.test.ts src/common/pagination.test.ts",
+    "test": "tsx --test src/auth/phone.test.ts src/auth/otp.logic.test.ts src/auth/role.logic.test.ts src/access/access.logic.test.ts src/access/grant.logic.test.ts src/common/pagination.test.ts src/files/signed-url.logic.test.ts src/files/file-access.logic.test.ts src/timeline/timeline.logic.test.ts src/payments/payment.logic.test.ts src/schedule/schedule.logic.test.ts src/students/students.logic.test.ts src/dashboard/dashboard.logic.test.ts",
     "openapi:types": "tsx src/openapi/write-spec.ts && openapi-typescript openapi.json -o src/generated/schema.ts",
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "node ./node_modules/tsx/dist/cli.mjs prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@nestjs/common": "^11.1.6",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.6",
@@ -26,14 +27,17 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "cookie-parser": "^1.4.7",
+    "pdf-lib": "^1.17.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.10",
     "@nestjs/schematics": "^11.0.7",
     "@types/cookie-parser": "^1.4.9",
     "@types/express": "^5.0.3",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.17.2",
     "openapi-typescript": "^7.9.1",
     "prisma": "^6.16.2",

@@ -1,31 +1,53 @@
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 
 const ACCESS = "scordemy.access";
 const REFRESH = "scordemy.refresh";
 const DEVICE = "scordemy.device";
 
+async function readItem(key: string) {
+  if (Platform.OS === "web") return globalThis.localStorage?.getItem(key) ?? null;
+  return SecureStore.getItemAsync(key);
+}
+
+async function writeItem(key: string, value: string) {
+  if (Platform.OS === "web") {
+    globalThis.localStorage?.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function deleteItem(key: string) {
+  if (Platform.OS === "web") {
+    globalThis.localStorage?.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
+
 export async function deviceFingerprint(): Promise<string> {
-  const existing = await SecureStore.getItemAsync(DEVICE);
+  const existing = await readItem(DEVICE);
   if (existing && existing.length >= 8) return existing;
   const created = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  await SecureStore.setItemAsync(DEVICE, created);
+  await writeItem(DEVICE, created);
   return created;
 }
 
 export async function saveSession(accessToken: string, refreshToken: string) {
-  await SecureStore.setItemAsync(ACCESS, accessToken);
-  await SecureStore.setItemAsync(REFRESH, refreshToken);
+  await writeItem(ACCESS, accessToken);
+  await writeItem(REFRESH, refreshToken);
 }
 
 export async function readAccessToken() {
-  return SecureStore.getItemAsync(ACCESS);
+  return readItem(ACCESS);
 }
 
 export async function readRefreshToken() {
-  return SecureStore.getItemAsync(REFRESH);
+  return readItem(REFRESH);
 }
 
 export async function clearSession() {
-  await SecureStore.deleteItemAsync(ACCESS);
-  await SecureStore.deleteItemAsync(REFRESH);
+  await deleteItem(ACCESS);
+  await deleteItem(REFRESH);
 }

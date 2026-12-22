@@ -27,6 +27,14 @@ export class AccessService {
     }
   }
 
+  async hasAnyLiveGrant(userId: string, now = new Date()): Promise<boolean> {
+    const grants = await this.prisma.accessGrant.findMany({
+      where: { userId },
+      select: { until: true, revokedAt: true },
+    });
+    return grants.some((grant) => !grant.revokedAt && grant.until.getTime() >= now.getTime());
+  }
+
   async courseForStudent(courseId: string) {
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },

@@ -25,3 +25,11 @@ export const colors = {
   line2: "#EBF3F9",
   white: "#FFFFFF",
 } as const;
+
+export const gradients = {
+  screen: ["#E4F1FE", "#EDF6FB", "#E6F6EC"] as const,
+  hero: ["#E1EFFE", "#EAF5FB", "#DDF3E6"] as const,
+  play: ["#4E9BF0", "#2F7BE0"] as const,
+  pay: ["#EAF8F0", "#F7FDF9"] as const,
+  gk: ["#1B60D8", "#3D82EC", "#4E9BF0"] as const,
+};

@@ -10,7 +10,27 @@ One server function, `AccessService.assertCourse`. A live grant covers the cours
 - `now` is less than or equal to `until` (date and time)
 - the grant scope is that course, or the batch that owns the course
 
-`GET /courses/:courseId` uses it. The response includes `youtubeId` only after the check passes. Do not filter access in the mobile or web client, and do not return a video id from a new endpoint that skips this guard.
+`GET /courses/:courseId` uses it. The response includes `youtubeId` only after the check passes.
+
+`GET /courses/:courseId/timeline` uses the same guard. A video after a mock with `unlock_gate` stays locked until that mock is submitted. Locked videos omit `youtubeId`. Items that are not visible, or whose `release_at` is still in the future, are left out.
+
+Admin timeline routes, admin only:
+
+- `GET /admin/courses/:courseId/timeline`
+- `POST /admin/courses/:courseId/timeline`
+- `PUT /admin/courses/:courseId/timeline` `{ itemIds }`
+- `PATCH /admin/timeline/:itemId`
+
+A video item stores a YouTube id. A PDF item stores a file id from `POST /admin/files`.
+
+Admin grant routes, admin only:
+
+- `POST /admin/access` `{ phone, scopeType, scopeId, until, reason }`
+- `POST /admin/access/:grantId/revoke`
+- `GET /admin/access`
+- `GET /admin/access/summary`
+
+`until` is a date and a time. A 15-minute job queues the 7-day and 1-day reminders. Push delivery waits on the notification service. Do not filter access in the mobile or web client, and do not return a video id from a new endpoint that skips this guard.
 
 `pass_mark` on a mock is null in this base. A locked timeline item means the mock was submitted. A required percentage is an open product decision. See `docs/decisions.md`.
 
@@ -47,3 +67,73 @@ The table is partitioned by month. Inserts land in the current partition or `eve
 - A new student login revokes older refresh tokens. Staff keep their other sessions.
 - Unknown numbers become free students. A number that is not already staff can never become staff.
 - In development the API logs the OTP. There is no fixed code.
+- Production OTP delivery is WhatsApp Business API. Keep the same send and verify routes.
+
+## Payments
+
+Admin creates per-student `instalments` rows. Checkout does not choose a plan.
+
+- `POST /admin/instalments` `{ phone, batchId, amount, dueDate, totalFee? }`
+- `GET /admin/payments/overview`
+- `GET /admin/payments/export`
+- `GET /me/billing`
+- `POST /me/billing/pay` `{ instalmentId? }` returns a Razorpay payment link
+- `POST /webhooks/razorpay` records the payment, marks the instalment paid, and grants or keeps batch access
+
+A daily job marks unpaid instalments overdue after the due date in Asia/Kolkata. Outstanding is `total_fee` minus recorded payments.
+
+## Files and video
+
+- Lesson video is a YouTube id on the `videos` row. Do not upload lesson video files.
+- PDFs and images are stored by the API. `POST /files/:fileId/url` returns a URL that expires in 10 minutes.
+- `GET /files/:fileId/content` serves the bytes only when `uid`, `exp`, and `sig` match. An unsigned or expired link is refused. Storage keys and bucket URLs are never returned.
+- A student download is watermarked with that student's phone and the date. Staff downloads are the original file.
+- A student can open a course PDF only after `hasAccess` for that course. Timeline notes use the same signed URL, and only after the item is visible and released.
+- `GET /gk` lists published chapters the student may read. Audience `all` is open to any signed-in student. Audience `paid` needs a live grant. A GK PDF opens through the same 10-minute signed URL.
+
+## Audit
+
+Every staff write records `actor`, `action`, `target`, `before`, and `after` in `audit_log`. Creates store `before` as null.
+
+- `GET /admin/audit` is admin only. Optional `action`, `page`, and `pageSize`.
+- Students, teachers, and counselors cannot read the log.
+
+## Roles
+
+The phone number decides the role. New sign-ups are students. Only an admin can assign `student`, `teacher`, `counselor`, or `admin`.
+
+- `GET /admin/staff` lists users. Optional `role`, `phone`, `page`, and `pageSize`.
+- `POST /admin/staff` `{ phone, role, name? }` creates the user if needed and sets the role.
+- `PATCH /admin/staff/:userId` `{ role }` changes an existing user.
+- An admin cannot change their own role. The last admin cannot be demoted.
+- Every role write is audit-logged. Guards read the live role from the database, not from a stale token.
+
+## Schedule
+
+Admin creates `schedule` rows for a class or doubt session, with syllabus topics.
+
+- `GET /admin/schedule` optional `from`, `to`, `teacherId`
+- `POST /admin/schedule` `{ courseId, teacherId, type, title, startsAt, topics }`
+- `PATCH /admin/schedule/:scheduleId`
+- The same teacher cannot have two events whose start times are less than 90 minutes apart.
+- A doubt session also writes a `sessions` row for that course and start time.
+- Push to the teacher and students waits on the notification service. Phase 1 stores the rows only.
+
+## Paid students
+
+Admin reads paid students. These fields come from grants, payments, and logins.
+
+- `GET /admin/students` lists `plan=paid` students. Optional `q`, `batchId`, `status` (`outstanding`, `cleared`, `expiring`), `page`, and `pageSize`.
+- `GET /admin/students/:studentId` returns identity, plan, payments, outstanding, instalments, counselor, access days left, last login, and login days in the last 30. A free student is not found on this route.
+- Outstanding is total fee minus recorded payments.
+- Login frequency is distinct India login days in the last 30.
+- Average session waits on watch-interval tracking. Notification response waits on the notification service.
+
+## Dashboard
+
+Admin reads money fields from payments.
+
+- `GET /admin/dashboard` returns collected today, new paid this week, paid-student count, and outstanding.
+- Collected today uses the Asia/Kolkata calendar day.
+- New paid this week counts students whose first payment falls in the current India week, Monday to Sunday.
+- Hot leads wait on counselor assignment. Open doubts wait on the doubt loop. Below-threshold mocks wait on the mock engine.

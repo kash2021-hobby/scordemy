@@ -1,0 +1,1069 @@
+import { colors, gradients } from "./tokens";
+import { sampleIds } from "./types";
+import type { MeResponse } from "./types";
+import { useEffect, useState } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle } from "react-native-svg";
+import { api, rewriteLocalApiUrl } from "./api";
+import type { StudentTab } from "./chrome";
+import { Icon, type IconName } from "./icons";
+import { Text } from "./type";
+
+type Billing = {
+  next: { id: string; amount: number; dueDate: string; status: string } | null;
+};
+
+type StudentTimeline = {
+  course: {
+    id: string;
+    name: string;
+    batchName: string;
+    teacherName: string;
+    videoCount: number;
+    completionPct: number;
+  };
+  courses: Array<{ id: string; name: string }>;
+  items: Array<{
+    id: string;
+    type: "video" | "pdf" | "session" | "mock";
+    title: string;
+    meta: string;
+    videoN?: number;
+    locked?: boolean;
+    progressPct?: number;
+    done?: boolean;
+    fileId?: string;
+  }>;
+};
+
+type AdminTimeline = {
+  course: { name: string; batchName: string; videoCount: number; pdfCount: number; mockCount: number };
+  items: Array<{ id: string; type: string; label: string; meta: string; status: string }>;
+};
+
+const KIND = {
+  pdf: "#0E7490",
+  mock: "#7A4FD6",
+  session: "#C2410C",
+} as const;
+
+const KIND_ICON: Record<"pdf" | "mock" | "session", IconName> = {
+  pdf: "file",
+  mock: "clip",
+  session: "live",
+};
+
+type GkChapter = {
+  id: string;
+  date: string;
+  title: string;
+  pdfId: string | null;
+  pages: number;
+};
+
+export type OpenNotes = { fileId: string; title: string; pages?: number };
+
+function greetingNow() {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(new Date()),
+  );
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function firstName(name: string | null) {
+  return name?.trim().split(/\s+/)[0] || "Student";
+}
+
+function dueLabel(day: string) {
+  return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function gkDay(day: string) {
+  const date = new Date(`${day}T00:00:00+05:30`);
+  return {
+    d: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric" }),
+    m: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", month: "short" }).toUpperCase(),
+  };
+}
+
+function Ring({ value }: { value: number }) {
+  const size = 58;
+  const stroke = 5;
+  const radius = (size - stroke) / 2;
+  const circ = 2 * Math.PI * radius;
+  const pct = Math.max(0, Math.min(100, value));
+  return (
+    <View style={styles.ring}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.line2} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={colors.blue}
+          strokeWidth={stroke}
+          fill="none"
+          strokeDasharray={`${circ} ${circ}`}
+          strokeDashoffset={circ * (1 - pct / 100)}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <Text style={styles.ringText}>{pct}%</Text>
+    </View>
+  );
+}
+
+function Tile({
+  icon,
+  color,
+  title,
+  sub,
+  onPress,
+}: {
+  icon: IconName;
+  color: string;
+  title: string;
+  sub: string;
+  onPress?: () => void;
+}) {
+  const body = (
+    <>
+      <View style={[styles.tileIcon, { backgroundColor: `${color}18` }]}>
+        <Icon name={icon} size={19} color={color} />
+      </View>
+      <View>
+        <Text style={styles.tileTitle}>{title}</Text>
+        <Text style={styles.tileSub}>{sub}</Text>
+      </View>
+    </>
+  );
+  if (!onPress) return <View style={styles.tile}>{body}</View>;
+  return (
+    <Pressable style={styles.tile} onPress={onPress}>
+      {body}
+    </Pressable>
+  );
+}
+
+export function StudentHome({
+  token,
+  me,
+  onOpenNotes,
+  onTab,
+  onBatch,
+}: {
+  token: string;
+  me: MeResponse | null;
+  onOpenNotes: (notes: OpenNotes) => void;
+  onTab: (tab: StudentTab) => void;
+  onBatch: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [gk, setGk] = useState<GkChapter[]>([]);
+
+  useEffect(() => {
+    api<Billing>("/me/billing", undefined, token)
+      .then(setBilling)
+      .catch(() => undefined);
+    api<GkChapter[]>("/gk", undefined, token)
+      .then(setGk)
+      .catch(() => undefined);
+    api<StudentTimeline>(`/courses/${sampleIds.courseId}/timeline`, undefined, token)
+      .then(setTimeline)
+      .catch(() => setTimeline(null));
+  }, [token]);
+
+  const continueItem =
+    timeline?.items.find((item) => item.type === "video" && !item.locked && !item.done) ??
+    timeline?.items.find((item) => item.type === "video" && !item.locked);
+  const mocks = timeline?.items.filter((item) => item.type === "mock").length ?? 0;
+  const today = gk[0];
+  const stamp = today ? gkDay(today.date) : null;
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.homeContent}>
+      <LinearGradient colors={[...gradients.hero]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.bloomA} />
+        <View style={styles.bloomB} />
+        <View style={styles.heroRow}>
+          <View style={styles.av}>
+            <Text style={styles.avText}>{(firstName(me?.name ?? null)[0] ?? "S").toUpperCase()}</Text>
+          </View>
+          <View style={{ marginLeft: 10, flex: 1 }}>
+            <Text style={styles.greet}>{greetingNow()}</Text>
+            <Text style={styles.name}>{firstName(me?.name ?? null)}</Text>
+          </View>
+          <View style={styles.bell}>
+            <Icon name="bell" size={19} color={colors.ink} />
+          </View>
+        </View>
+        {timeline ? (
+          <View style={styles.batchChip}>
+            <Icon name="layers" size={12} color={colors.blue} />
+            <Text style={styles.batchChipText}>{timeline.course.batchName}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.lbl}>Continue where you stopped</Text>
+        {continueItem && timeline ? (
+          <Pressable style={styles.continue} onPress={onBatch}>
+            <LinearGradient colors={[...gradients.play]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.play}>
+              <Icon name="play" size={17} color={colors.white} />
+            </LinearGradient>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.meta}>
+                {timeline.course.name} · Video {continueItem.videoN}
+              </Text>
+              <Text style={styles.videoTitle}>{continueItem.title}</Text>
+              <View style={styles.bar}>
+                <View style={{ width: `${continueItem.progressPct ?? 0}%`, height: 5, backgroundColor: colors.blue }} />
+              </View>
+            </View>
+            <Text style={styles.pct}>{continueItem.progressPct ?? 0}%</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.meta}>
+              {timeline ? "You are up to date on this course." : "Your batch timeline opens after access is granted."}
+            </Text>
+          </View>
+        )}
+      </LinearGradient>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        {billing?.next ? (
+          <LinearGradient colors={[...gradients.pay]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.payCard}>
+            <View style={styles.payIcon}>
+              <Icon name="cal" size={17} color={colors.green} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.payTitle}>Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}</Text>
+              <Text style={styles.paySub}>Due {dueLabel(billing.next.dueDate)} · keeps your access active</Text>
+            </View>
+            <Pressable
+              style={styles.payBtn}
+              onPress={async () => {
+                const link = await api<{ url: string }>(
+                  "/me/billing/pay",
+                  { method: "POST", body: JSON.stringify({ instalmentId: billing.next?.id }) },
+                  token,
+                );
+                await Linking.openURL(rewriteLocalApiUrl(link.url));
+              }}
+            >
+              <Text style={styles.payBtnText}>Pay</Text>
+            </Pressable>
+          </LinearGradient>
+        ) : null}
+        <View style={styles.tiles}>
+          <Tile icon="book" color="#1A75BC" title="GK today" sub={`${gk.length} new`} onPress={() => onTab("gk")} />
+          <Tile icon="clip" color="#7A4FD6" title="Mock tests" sub={`${mocks} on the timeline`} onPress={() => onTab("mocks")} />
+          <Tile
+            icon="layers"
+            color="#C2410C"
+            title="My batch"
+            sub={`${timeline?.courses.length ?? 0} ${(timeline?.courses.length ?? 0) === 1 ? "course" : "courses"}`}
+            onPress={onBatch}
+          />
+          <Tile icon="help" color="#15924A" title="My doubts" sub="Opens with the learning track" />
+        </View>
+        <View style={styles.caHead}>
+          <Text style={styles.secTitle}>Today&apos;s current affairs</Text>
+          <Pressable onPress={() => onTab("gk")}>
+            <Text style={styles.openBook}>Open book</Text>
+          </Pressable>
+        </View>
+        {today && stamp ? (
+          <Pressable
+            style={styles.caCard}
+            onPress={() => {
+              if (today.pdfId) onOpenNotes({ fileId: today.pdfId, title: today.title, pages: today.pages });
+            }}
+          >
+            <View style={{ width: 46, alignItems: "center" }}>
+              <Text style={styles.caDay}>{stamp.d}</Text>
+              <Text style={styles.metaBold}>{stamp.m}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.newChip}>NEW</Text>
+              <Text style={styles.otherTitle}>{today.title}</Text>
+              <Text style={styles.meta}>{today.pages} pages</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.meta}>No current-affairs chapter is published yet.</Text>
+          </View>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+export function StudentBatch({
+  token,
+  onOpenNotes,
+  onBack,
+}: {
+  token: string;
+  onOpenNotes: (notes: OpenNotes) => void;
+  onBack: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [courseId, setCourseId] = useState<string>(sampleIds.courseId);
+  const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<StudentTimeline>(`/courses/${courseId}/timeline`, undefined, token)
+      .then((next) => {
+        setTimeline(next);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        setTimeline(null);
+        setError(err instanceof Error ? err.message : "No access");
+      });
+  }, [courseId, token]);
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+      <Pressable onPress={onBack} style={styles.backRow}>
+        <Icon name="chevL" size={18} color={colors.blue} />
+        <Text style={styles.back}>Home</Text>
+      </Pressable>
+      <Text style={styles.heading}>My batch</Text>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {timeline ? (
+        <>
+          <View style={styles.card}>
+            <Ring value={timeline.course.completionPct} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.batch}>{timeline.course.batchName}</Text>
+              <Text style={styles.course}>{timeline.course.name}</Text>
+              <Text style={styles.meta}>
+                {timeline.course.teacherName} · {timeline.course.videoCount} videos
+              </Text>
+            </View>
+          </View>
+          <View style={styles.tabs}>
+            {timeline.courses.map((course) => (
+              <Pressable
+                key={course.id}
+                onPress={() => setCourseId(course.id)}
+                style={[styles.chip, course.id === timeline.course.id ? styles.chipOn : styles.chipOff]}
+              >
+                <Text style={course.id === timeline.course.id ? styles.chipOnText : styles.chipOffText}>{course.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.railWrap}>
+            <View style={styles.rail} />
+            {timeline.items.map((item) => {
+              if (item.type === "video") {
+                const locked = Boolean(item.locked);
+                const done = Boolean(item.done);
+                return (
+                  <View key={item.id} style={styles.videoRow}>
+                    <View style={[styles.node, { backgroundColor: locked ? colors.line2 : done ? colors.green : colors.blue }]}>
+                      {done ? (
+                        <Icon name="check" size={13} color={colors.white} stroke={3} />
+                      ) : locked ? (
+                        <Icon name="lock" size={11} color={colors.mut2} />
+                      ) : (
+                        <Text style={styles.nodeText}>{String(item.videoN ?? "")}</Text>
+                      )}
+                    </View>
+                    <View style={[styles.videoCard, locked ? { opacity: 0.62 } : null]}>
+                      <Text style={styles.eyebrow}>
+                        VIDEO {item.videoN} · {item.meta}
+                      </Text>
+                      <Text style={styles.batchVideoTitle}>{item.title}</Text>
+                      {locked ? (
+                        <Text style={styles.lock}>Unlocks after the mock</Text>
+                      ) : (
+                        <View style={styles.progressRow}>
+                          <View style={styles.bar}>
+                            <View
+                              style={{
+                                width: `${item.progressPct ?? 0}%`,
+                                height: 6,
+                                backgroundColor: done ? colors.green : colors.blue,
+                              }}
+                            />
+                          </View>
+                          <Text style={styles.meta}>{item.progressPct ?? 0}%</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              }
+              const color = KIND[item.type];
+              return (
+                <Pressable
+                  key={item.id}
+                  style={styles.otherRow}
+                  onPress={() => {
+                    if (item.type === "pdf" && item.fileId) onOpenNotes({ fileId: item.fileId, title: item.title });
+                  }}
+                >
+                  <View style={[styles.dot, { borderColor: color, borderRadius: item.type === "mock" ? 4 : 8 }]} />
+                  <View style={[styles.slab, { backgroundColor: `${color}14`, borderColor: `${color}55` }]}>
+                    <Icon name={KIND_ICON[item.type]} size={17} color={color} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.otherTitle}>{item.title}</Text>
+                      <Text style={styles.meta}>{item.meta}</Text>
+                    </View>
+                    <Icon name="chevR" size={16} color={colors.mut2} />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: (notes: OpenNotes) => void }) {
+  const insets = useSafeAreaInsets();
+  const [gk, setGk] = useState<GkChapter[]>([]);
+  useEffect(() => {
+    api<GkChapter[]>("/gk", undefined, token)
+      .then(setGk)
+      .catch(() => undefined);
+  }, [token]);
+  const pages = gk.reduce((sum, chapter) => sum + chapter.pages, 0);
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+      <Text style={styles.heading}>GK & CA</Text>
+      <LinearGradient colors={[...gradients.gk]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gkHero}>
+        <View style={styles.gkBook} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.gkHeroTitle}>The Scordemy CA Book</Text>
+          <Text style={styles.gkHeroSub}>
+            {gk.length} {gk.length === 1 ? "chapter" : "chapters"} · {pages} pages · a new chapter every morning
+          </Text>
+        </View>
+      </LinearGradient>
+      {gk.map((chapter) => {
+        const stamp = gkDay(chapter.date);
+        return (
+          <Pressable
+            key={chapter.id}
+            style={styles.caCard}
+            onPress={() => {
+              if (chapter.pdfId) onOpenNotes({ fileId: chapter.pdfId, title: chapter.title, pages: chapter.pages });
+            }}
+          >
+            <View style={styles.gkDate}>
+              <Text style={styles.caDay}>{stamp.d}</Text>
+              <Text style={styles.metaBold}>{stamp.m}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{chapter.title}</Text>
+              <Text style={styles.meta}>{chapter.pages} pages · your number is printed on each page</Text>
+            </View>
+            <Icon name="chevR" size={16} color={colors.mut2} />
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+export function StudentYou({
+  token,
+  me,
+  onSignOut,
+}: {
+  token: string;
+  me: MeResponse | null;
+  onSignOut: () => Promise<void>;
+}) {
+  const insets = useSafeAreaInsets();
+  const [billing, setBilling] = useState<Billing | null>(null);
+  useEffect(() => {
+    api<Billing>("/me/billing", undefined, token)
+      .then(setBilling)
+      .catch(() => undefined);
+  }, [token]);
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.youHead}>
+        <Text style={styles.heading}>You</Text>
+        <Pressable style={styles.iconBtn} onPress={() => void onSignOut()}>
+          <Icon name="logout" size={17} color={colors.ink} />
+        </Pressable>
+      </View>
+      <View style={styles.card}>
+        <View style={styles.avLg}>
+          <Text style={styles.avLgText}>{(firstName(me?.name ?? null)[0] ?? "S").toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.profileName}>{me?.name ?? firstName(me?.name ?? null)}</Text>
+          <Text style={styles.meta}>{me?.phone}</Text>
+        </View>
+        <View style={styles.planChip}>
+          <Text style={styles.planChipText}>{me?.plan === "paid" ? "Paid" : "Free"}</Text>
+        </View>
+      </View>
+      {billing?.next ? (
+        <View style={[styles.card, { marginTop: 12 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.otherTitle}>Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}</Text>
+            <Text style={styles.meta}>Due {dueLabel(billing.next.dueDate)}</Text>
+          </View>
+        </View>
+      ) : null}
+      <Pressable style={styles.logoutBtn} onPress={() => void onSignOut()}>
+        <Text style={styles.logoutBtnText}>Log out</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+type AuditPage = {
+  data: Array<{
+    id: string;
+    action: string;
+    target: string;
+    at: string;
+    actor: { name: string | null; phone: string };
+  }>;
+};
+
+type StaffPage = {
+  data: Array<{ id: string; phone: string; name: string | null; role: string }>;
+};
+
+type ScheduleRow = {
+  id: string;
+  type: "class" | "session";
+  title: string;
+  startsAt: string;
+  teacherName: string | null;
+  topics: string[];
+};
+
+type PaidPage = {
+  data: Array<{
+    id: string;
+    name: string | null;
+    phone: string;
+    plan: string;
+    outstanding: number;
+    accessDaysLeft: number | null;
+    loginDays30: number;
+  }>;
+};
+
+type Dashboard = {
+  collectedToday: number;
+  newPaidThisWeek: number;
+  paidStudents: number;
+  outstanding: number;
+};
+
+export function AdminTimelineCompanion({ token, onSignOut }: { token: string; onSignOut: () => Promise<void> }) {
+  const insets = useSafeAreaInsets();
+  const [timeline, setTimeline] = useState<AdminTimeline | null>(null);
+  const [audit, setAudit] = useState<AuditPage["data"]>([]);
+  const [staff, setStaff] = useState<StaffPage["data"]>([]);
+  const [schedule, setSchedule] = useState<ScheduleRow[]>([]);
+  const [paid, setPaid] = useState<PaidPage["data"]>([]);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<AdminTimeline>(`/admin/courses/${sampleIds.courseId}/timeline`, undefined, token)
+      .then(setTimeline)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load"));
+    api<AuditPage>("/admin/audit?pageSize=12", undefined, token)
+      .then((page) => setAudit(page.data))
+      .catch(() => undefined);
+    api<StaffPage>("/admin/staff?pageSize=20", undefined, token)
+      .then((page) => setStaff(page.data))
+      .catch(() => undefined);
+    api<ScheduleRow[]>("/admin/schedule", undefined, token)
+      .then(setSchedule)
+      .catch(() => undefined);
+    api<PaidPage>("/admin/students?pageSize=20", undefined, token)
+      .then((page) => setPaid(page.data))
+      .catch(() => undefined);
+    api<Dashboard>("/admin/dashboard", undefined, token)
+      .then(setDashboard)
+      .catch(() => undefined);
+  }, [token]);
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 32 }}>
+      <View style={[styles.adminHero, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.heroRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.adminKicker}>Admin companion</Text>
+            <Text style={styles.adminTitle}>Today at Scordemy</Text>
+          </View>
+          <Pressable onPress={() => void onSignOut()}>
+            <Text style={styles.adminLogout}>Log out</Text>
+          </Pressable>
+        </View>
+        <View style={styles.adminKpis}>
+          <View style={styles.adminKpi}>
+            <Text style={styles.adminKpiVal}>₹{(dashboard?.collectedToday ?? 0).toLocaleString("en-IN")}</Text>
+            <Text style={styles.adminKpiLb}>Collected today</Text>
+          </View>
+          <View style={styles.adminKpi}>
+            <Text style={styles.adminKpiVal}>{dashboard?.newPaidThisWeek ?? 0}</Text>
+            <Text style={styles.adminKpiLb}>New paid this week</Text>
+          </View>
+          <View style={styles.adminKpi}>
+            <Text style={styles.adminKpiVal}>{dashboard?.paidStudents ?? 0}</Text>
+            <Text style={styles.adminKpiLb}>Paid students</Text>
+          </View>
+          <View style={styles.adminKpi}>
+            <Text style={styles.adminKpiVal}>₹{(dashboard?.outstanding ?? 0).toLocaleString("en-IN")}</Text>
+            <Text style={styles.adminKpiLb}>Outstanding</Text>
+          </View>
+        </View>
+      </View>
+      <View style={{ padding: 16 }}>
+        <Text style={styles.heading}>{timeline ? `${timeline.course.name} · Timeline` : "Timeline"}</Text>
+        <Text style={styles.meta}>Read-only. New items stay on the web console.</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {timeline?.items.map((item) => (
+          <View key={item.id} style={styles.adminRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{item.label}</Text>
+              <Text style={styles.meta}>{item.meta}</Text>
+            </View>
+            <Text style={styles.status}>{item.status}</Text>
+          </View>
+        ))}
+        <Text style={[styles.heading, { marginTop: 18 }]}>Paid students</Text>
+        {paid.map((row) => (
+          <View key={row.id} style={styles.adminRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{row.name ?? row.phone}</Text>
+              <Text style={styles.meta}>
+                {row.plan} · ₹{row.outstanding.toLocaleString("en-IN")} outstanding ·{" "}
+                {row.accessDaysLeft == null ? "no live grant" : `${row.accessDaysLeft}d left`} · {row.loginDays30}/30 login days
+              </Text>
+            </View>
+          </View>
+        ))}
+        <Text style={[styles.heading, { marginTop: 18 }]}>Schedule</Text>
+        {schedule.map((row) => (
+          <View key={row.id} style={styles.adminRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{row.title}</Text>
+              <Text style={styles.meta}>
+                {row.type === "session" ? "Doubt session" : "Class"} · {row.teacherName ?? "Teacher"} ·{" "}
+                {new Date(row.startsAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })}
+              </Text>
+            </View>
+          </View>
+        ))}
+        <Text style={[styles.heading, { marginTop: 18 }]}>Staff</Text>
+        {staff.map((row) => (
+          <View key={row.id} style={styles.adminRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{row.name ?? row.phone}</Text>
+              <Text style={styles.meta}>{row.phone}</Text>
+            </View>
+            <Text style={styles.status}>{row.role}</Text>
+          </View>
+        ))}
+        <Text style={[styles.heading, { marginTop: 18 }]}>Audit log</Text>
+        {audit.map((row) => (
+          <View key={row.id} style={styles.adminRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.otherTitle}>{row.action}</Text>
+              <Text style={styles.meta}>
+                {row.actor.name ?? row.actor.phone} · {new Date(row.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })}
+              </Text>
+            </View>
+          </View>
+        ))}
+        <Text style={[styles.meta, { marginTop: 14 }]}>The full admin console is built for the web.</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "transparent" },
+  homeContent: { paddingBottom: 20 },
+  content: { padding: 16, paddingBottom: 32 },
+  hero: {
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    overflow: "hidden",
+  },
+  bloomA: {
+    position: "absolute",
+    right: -46,
+    top: -70,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: "rgba(123,222,175,0.42)",
+  },
+  bloomB: {
+    position: "absolute",
+    right: 60,
+    top: -24,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "rgba(168,232,205,0.45)",
+  },
+  heroRow: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
+  av: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avText: { color: colors.white, fontWeight: "800", fontSize: 16 },
+  avLg: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avLgText: { color: colors.white, fontWeight: "800", fontSize: 18 },
+  greet: { fontSize: 12.5, fontWeight: "600", color: colors.mut },
+  name: { fontSize: 19, fontWeight: "800", color: colors.ink, letterSpacing: -0.2 },
+  profileName: { fontSize: 17, fontWeight: "800", color: colors.ink },
+  bell: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.82)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#1756A0",
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  batchChip: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.blueL,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingLeft: 8,
+    height: 30,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 16,
+  },
+  batchChipText: { color: "#17457F", fontSize: 12.5, fontWeight: "700" },
+  lbl: {
+    fontSize: 11.5,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    color: "#3C5776",
+    fontWeight: "800",
+    marginBottom: 9,
+  },
+  continue: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    borderRadius: 18,
+    padding: 11,
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "center",
+    shadowColor: "#1756A0",
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  play: {
+    width: 78,
+    height: 56,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pct: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: colors.blue,
+    backgroundColor: colors.blueL,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  tile: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    borderRadius: 20,
+    padding: 14,
+    minHeight: 112,
+    justifyContent: "space-between",
+    shadowColor: "#1756A0",
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
+  },
+  tileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileTitle: { fontSize: 14, fontWeight: "700", color: colors.ink, lineHeight: 18 },
+  tileSub: { fontSize: 11.5, color: colors.mut, marginTop: 3 },
+  caHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 20, marginBottom: 10 },
+  secTitle: { fontSize: 16, fontWeight: "800", color: colors.ink },
+  openBook: { fontSize: 13, fontWeight: "600", color: colors.blue },
+  caCard: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    borderRadius: 20,
+    padding: 14,
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "center",
+    marginBottom: 10,
+    shadowColor: "#1756A0",
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
+  },
+  caDay: { fontSize: 22, fontWeight: "800", color: colors.ink, lineHeight: 24 },
+  newChip: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.blueL,
+    color: colors.blue,
+    fontSize: 10.5,
+    fontWeight: "800",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  heading: { fontSize: 20, fontWeight: "800", color: colors.ink, letterSpacing: -0.2 },
+  backRow: { flexDirection: "row", alignItems: "center", gap: 2, marginBottom: 8 },
+  back: { color: colors.blue, fontWeight: "700", fontSize: 14 },
+  payCard: {
+    marginBottom: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#CDEBDC",
+    backgroundColor: "#EAF8F0",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  payIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "#CFEBDC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  payTitle: { fontSize: 13.5, fontWeight: "800", color: "#0B4A2E" },
+  paySub: { fontSize: 11.5, color: "#3E6B57", marginTop: 2 },
+  payBtn: {
+    height: 32,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+    backgroundColor: colors.green,
+    justifyContent: "center",
+  },
+  payBtnText: { color: colors.white, fontWeight: "800", fontSize: 12.5 },
+  logoutBtn: {
+    marginTop: 16,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoutBtnText: { color: colors.white, fontWeight: "700", fontSize: 14.5 },
+  error: { color: colors.red, marginTop: 8, fontSize: 13 },
+  card: {
+    marginTop: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    borderRadius: 20,
+    padding: 14,
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "center",
+    shadowColor: "#1756A0",
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
+  },
+  ring: {
+    width: 58,
+    height: 58,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ringText: { fontSize: 12, fontWeight: "800", color: colors.ink },
+  batch: { fontSize: 11.5, fontWeight: "700", color: colors.mut },
+  course: { fontSize: 17, fontWeight: "800", color: colors.ink, marginVertical: 2 },
+  meta: { fontSize: 12.5, color: colors.mut, lineHeight: 17 },
+  metaBold: { fontSize: 11.5, color: colors.mut, fontWeight: "700" },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12, marginBottom: 12 },
+  chip: { height: 34, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center" },
+  chipOn: { backgroundColor: colors.blue },
+  chipOff: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  chipOnText: { color: colors.white, fontSize: 13, fontWeight: "600" },
+  chipOffText: { color: colors.ink2, fontSize: 13, fontWeight: "600" },
+  railWrap: { position: "relative", paddingLeft: 28 },
+  rail: { position: "absolute", left: 11, top: 10, bottom: 10, width: 2, backgroundColor: colors.line },
+  videoRow: { position: "relative", marginBottom: 10 },
+  node: {
+    position: "absolute",
+    left: -28,
+    top: 16,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nodeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
+  videoCard: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+    borderRadius: 20,
+    padding: 14,
+  },
+  eyebrow: { fontSize: 11.5, fontWeight: "700", color: colors.mut, letterSpacing: 0.3 },
+  videoTitle: { fontSize: 14.5, fontWeight: "800", color: colors.ink, marginTop: 2, marginBottom: 8 },
+  batchVideoTitle: { fontSize: 15, fontWeight: "700", color: colors.ink, marginTop: 4, marginBottom: 10 },
+  lock: { fontSize: 12.5, color: colors.mut, fontWeight: "700" },
+  progressRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bar: { flex: 1, height: 6, backgroundColor: colors.line2, borderRadius: 99, overflow: "hidden" },
+  otherRow: { position: "relative", marginBottom: 10 },
+  dot: {
+    position: "absolute",
+    left: -24,
+    top: 12,
+    width: 16,
+    height: 16,
+    backgroundColor: colors.white,
+    borderWidth: 2.5,
+  },
+  slab: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  otherTitle: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  gkHero: {
+    marginTop: 12,
+    marginBottom: 14,
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    overflow: "hidden",
+  },
+  gkBook: {
+    width: 54,
+    height: 68,
+    borderRadius: 8,
+    backgroundColor: "#3C9EF3",
+    borderLeftWidth: 8,
+    borderLeftColor: "#1466B8",
+  },
+  gkHeroTitle: { color: colors.white, fontWeight: "800", fontSize: 16 },
+  gkHeroSub: { color: "rgba(255,255,255,0.82)", fontSize: 12.5, marginTop: 4 },
+  gkDate: {
+    width: 44,
+    alignItems: "center",
+    borderRightWidth: 1,
+    borderRightColor: colors.line,
+    paddingRight: 10,
+  },
+  youHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  planChip: {
+    backgroundColor: colors.greenL,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    height: 24,
+    justifyContent: "center",
+  },
+  planChipText: { color: colors.green, fontWeight: "700", fontSize: 11.5 },
+  adminHero: { backgroundColor: "#0E3A6E", paddingHorizontal: 18, paddingBottom: 20 },
+  adminKicker: { color: "rgba(255,255,255,0.7)", fontSize: 12.5 },
+  adminTitle: { color: colors.white, fontSize: 20, fontWeight: "800", marginTop: 2 },
+  adminLogout: { color: colors.white, fontWeight: "700", fontSize: 14 },
+  adminKpis: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  adminKpi: { width: "48%", backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 12, padding: 12 },
+  adminKpiVal: { color: colors.white, fontWeight: "800", fontSize: 20 },
+  adminKpiLb: { color: "rgba(255,255,255,0.7)", fontSize: 12.5, marginTop: 2 },
+  adminRow: {
+    marginTop: 8,
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  status: { fontSize: 12, fontWeight: "800", color: colors.blue },
+});
