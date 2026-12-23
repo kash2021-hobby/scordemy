@@ -7,7 +7,7 @@ import { WebView as RNWebView } from "react-native-webview";
 import { Icon } from "./icons";
 
 const WebView = RNWebView as unknown as ComponentType<{
-  ref?: Ref<{ postMessage: (msg: string) => void }>;
+  ref?: Ref<{ postMessage: (msg: string) => void; injectJavaScript?: (js: string) => void }>;
   originWhitelist?: string[];
   source?: { html: string; baseUrl?: string };
   allowsInlineMediaPlayback?: boolean;
@@ -85,7 +85,7 @@ export function VideoPlayer({
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const web = useRef<{ postMessage: (msg: string) => void } | null>(null);
+  const web = useRef<{ postMessage: (msg: string) => void; injectJavaScript?: (js: string) => void } | null>(null);
   const [meta, setMeta] = useState<PlayPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,7 +146,11 @@ export function VideoPlayer({
               <Pressable
                 key={chapter.n}
                 style={styles.chapter}
-                onPress={() => web.current?.postMessage(JSON.stringify({ type: "seek", s: chapter.startS }))}
+                onPress={() =>
+                  web.current?.injectJavaScript?.(
+                    `seek(${chapter.startS}); true;`,
+                  )
+                }
               >
                 <Text style={styles.stamp}>{mmss(chapter.startS)}</Text>
                 <Text style={styles.chapterTitle}>{chapter.title}</Text>

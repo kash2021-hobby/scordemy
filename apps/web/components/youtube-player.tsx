@@ -68,7 +68,7 @@ export function YoutubePlayer({
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YtPlayer | null>(null);
   const spanStart = useRef<number | null>(null);
-  const lastFlush = useRef(0);
+  const lastFlush = useRef(Date.now());
   const [meta, setMeta] = useState<PlayPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -96,6 +96,8 @@ export function YoutubePlayer({
       if (!alive || !host.current || !window.YT) return;
       const origin = window.location.origin;
       player.current = new window.YT.Player(host.current, {
+        width: "100%",
+        height: "100%",
         videoId: meta.youtubeId,
         playerVars: {
           controls: 0,
@@ -176,7 +178,7 @@ export function YoutubePlayer({
   return (
     <div>
       <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", background: "#0d1b2a", aspectRatio: "16 / 9" }}>
-        <div ref={host} style={{ width: "100%", height: "100%" }} />
+        <div ref={host} style={{ position: "absolute", inset: 0 }} />
         <div
           style={{
             position: "absolute",

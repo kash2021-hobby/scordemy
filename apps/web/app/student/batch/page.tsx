@@ -112,7 +112,7 @@ export default function StudentBatchPage() {
                       </div>
                     ) : (
                       <Link
-                        href={`/student/watch?courseId=${timeline.course.id}&videoId=${item.refId ?? item.id}`}
+                        href={`/student/watch?courseId=${timeline.course.id}&videoId=${item.refId}`}
                         className="stu-card"
                         style={{ padding: 14, display: "block" }}
                       >

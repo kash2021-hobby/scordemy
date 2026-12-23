@@ -82,7 +82,11 @@ export default function StudentHomePage() {
           </div>
           {continueItem && timeline ? (
             <Link
-              href={`/student/watch?courseId=${timeline.course.id}&videoId=${continueItem.refId ?? continueItem.id}`}
+              href={
+                continueItem.refId
+                  ? `/student/watch?courseId=${timeline.course.id}&videoId=${continueItem.refId}`
+                  : "/student/batch"
+              }
               className="stu-card"
               style={{ padding: 11, display: "flex", gap: 12, alignItems: "center" }}
             >
@@ -270,7 +274,11 @@ export default function StudentHomePage() {
         {(timeline?.items.filter((item) => item.type === "video" && !item.locked) ?? []).slice(0, 3).map((item) => (
           <Link
             key={item.id}
-            href={`/student/watch?courseId=${timeline!.course.id}&videoId=${item.refId ?? item.id}`}
+            href={
+              item.refId
+                ? `/student/watch?courseId=${timeline!.course.id}&videoId=${item.refId}`
+                : "/student/batch"
+            }
             className="stu-card"
             style={{ padding: 12, display: "flex", marginBottom: 8, gap: 10, alignItems: "center" }}
           >
