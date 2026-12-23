@@ -11,28 +11,33 @@ import type { StudentTab } from "./chrome";
 import { Icon, type IconName } from "./icons";
 import { PullRefresh, usePullRefresh } from "./refresh";
 import { Text, TextInput } from "./type";
+import { t, type Lang } from "./i18n";
 
 type Billing = {
   next: { id: string; amount: number; dueDate: string; status: string } | null;
+  instalments?: Array<{ id: string; amount: number; dueDate: string; status: string }>;
 };
 
 type StudentTimeline = {
   course: {
     id: string;
     name: string;
+    nameAs?: string | null;
     batchName: string;
     teacherName: string;
     videoCount: number;
     completionPct: number;
   };
-  courses: Array<{ id: string; name: string }>;
+  courses: Array<{ id: string; name: string; nameAs?: string | null }>;
   items: Array<{
     id: string;
+    refId?: string;
     type: "video" | "pdf" | "session" | "mock";
     title: string;
     meta: string;
     videoN?: number;
     locked?: boolean;
+    lockReason?: string | null;
     progressPct?: number;
     done?: boolean;
     fileId?: string;
@@ -174,6 +179,7 @@ export function StudentHome({
   onOpenNotes,
   onTab,
   onBatch,
+  onOpenWatch,
   onRefreshMe,
 }: {
   token: string;
@@ -181,6 +187,7 @@ export function StudentHome({
   onOpenNotes: (notes: OpenNotes) => void;
   onTab: (tab: StudentTab) => void;
   onBatch: () => void;
+  onOpenWatch: (courseId: string, videoId: string) => void;
   onRefreshMe?: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
@@ -248,7 +255,13 @@ export function StudentHome({
         ) : null}
         <Text style={styles.lbl}>Continue where you stopped</Text>
         {continueItem && timeline ? (
-          <Pressable style={styles.continue} onPress={onBatch}>
+          <Pressable
+            style={styles.continue}
+            onPress={() => {
+              if (continueItem.refId) onOpenWatch(timeline.course.id, continueItem.refId);
+              else onBatch();
+            }}
+          >
             <LinearGradient colors={[...gradients.play]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.play}>
               <Icon name="play" size={17} color={colors.white} />
             </LinearGradient>
@@ -344,10 +357,14 @@ export function StudentHome({
 export function StudentBatch({
   token,
   onOpenNotes,
+  onOpenWatch,
+  onOpenMocks,
   onBack,
 }: {
   token: string;
   onOpenNotes: (notes: OpenNotes) => void;
+  onOpenWatch: (courseId: string, videoId: string) => void;
+  onOpenMocks: () => void;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -427,13 +444,19 @@ export function StudentBatch({
                         <Text style={styles.nodeText}>{String(item.videoN ?? "")}</Text>
                       )}
                     </View>
-                    <View style={[styles.videoCard, locked ? { opacity: 0.62 } : null]}>
+                    <Pressable
+                      disabled={locked || !item.refId}
+                      onPress={() => {
+                        if (!locked && item.refId) onOpenWatch(courseId, item.refId);
+                      }}
+                      style={[styles.videoCard, locked ? { opacity: 0.62 } : null]}
+                    >
                       <Text style={styles.eyebrow}>
                         VIDEO {item.videoN} · {item.meta}
                       </Text>
                       <Text style={styles.batchVideoTitle}>{item.title}</Text>
                       {locked ? (
-                        <Text style={styles.lock}>Unlocks after the mock</Text>
+                        <Text style={styles.lock}>{item.lockReason ?? "Unlocks after the mock"}</Text>
                       ) : (
                         <View style={styles.progressRow}>
                           <View style={styles.bar}>
@@ -448,7 +471,7 @@ export function StudentBatch({
                           <Text style={styles.meta}>{item.progressPct ?? 0}%</Text>
                         </View>
                       )}
-                    </View>
+                    </Pressable>
                   </View>
                 );
               }
@@ -459,6 +482,7 @@ export function StudentBatch({
                   style={styles.otherRow}
                   onPress={() => {
                     if (item.type === "pdf" && item.fileId) onOpenNotes({ fileId: item.fileId, title: item.title });
+                    if (item.type === "mock") onOpenMocks();
                   }}
                 >
                   <View style={[styles.dot, { borderColor: color, borderRadius: item.type === "mock" ? 4 : 8 }]} />
@@ -650,11 +674,18 @@ export function StudentYou({
 }) {
   const insets = useSafeAreaInsets();
   const [billing, setBilling] = useState<Billing | null>(null);
+  const [history, setHistory] = useState<Array<{ attemptId: string; title: string; score: number }>>([]);
+  const lang = me?.lang === "as" ? "as" : "en";
   const load = useCallback(async () => {
     try {
       setBilling(await api<Billing>("/me/billing", undefined, token));
     } catch {
       // Keep the billing card already on screen if a refresh fails.
+    }
+    try {
+      setHistory(await api("/mocks/history", undefined, token));
+    } catch {
+      setHistory([]);
     }
   }, [token]);
   useEffect(() => {
@@ -699,6 +730,59 @@ export function StudentYou({
           </View>
         </View>
       ) : null}
+      <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
+        <Text style={styles.otherTitle}>{t(lang as Lang, "language")}</Text>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+          {(["en", "as"] as const).map((next) => (
+            <Pressable
+              key={next}
+              onPress={() => {
+                void api("/me", { method: "PATCH", body: JSON.stringify({ lang: next }) }, token).then(() => onRefreshMe?.());
+              }}
+              style={[styles.planChip, lang === next ? null : { backgroundColor: colors.line2 }]}
+            >
+              <Text style={[styles.planChipText, lang === next ? null : { color: colors.mut }]}>
+                {t(lang as Lang, next === "en" ? "english" : "assamese")}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
+        <Text style={styles.otherTitle}>{t(lang as Lang, "results")}</Text>
+        {history.length === 0 ? (
+          <Text style={styles.meta}>{t(lang as Lang, "noResults")}</Text>
+        ) : (
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: 72, marginTop: 10 }}>
+            {history.map((row) => {
+              const max = Math.max(1, ...history.map((item) => item.score));
+              return (
+                <View
+                  key={row.attemptId}
+                  style={{
+                    flex: 1,
+                    height: Math.max(8, (row.score / max) * 64),
+                    backgroundColor: colors.blue,
+                    borderRadius: 6,
+                  }}
+                />
+              );
+            })}
+          </View>
+        )}
+      </View>
+      <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
+        <Text style={styles.otherTitle}>{t(lang as Lang, "instalments")}</Text>
+        {(billing?.instalments ?? []).length === 0 ? (
+          <Text style={styles.meta}>{t(lang as Lang, "noInstalments")}</Text>
+        ) : (
+          (billing?.instalments ?? []).map((row) => (
+            <Text key={row.id} style={styles.meta}>
+              ₹{row.amount.toLocaleString("en-IN")} · {dueLabel(row.dueDate)} · {row.status}
+            </Text>
+          ))
+        )}
+      </View>
       <Pressable style={styles.logoutBtn} onPress={() => void onSignOut()}>
         <Text style={styles.logoutBtnText}>Log out</Text>
       </Pressable>

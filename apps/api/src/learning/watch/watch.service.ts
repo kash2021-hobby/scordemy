@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { AuthPayload } from "../../auth/current-user";
 import { EventsService } from "../../events/events.service";
 import { PrismaService } from "../../prisma/prisma.service";
+import { lockedVideoIds, type GateItem } from "../../timeline/timeline.logic";
 import { ReportWatchDto } from "./watch.dto";
 import { applyIntervals, type Span } from "./watch.logic";
 
@@ -20,8 +21,32 @@ export class WatchService {
     private readonly events: EventsService,
   ) {}
 
+  /** Player payload: youtube id only after access + unlock-gate. */
+  async play(user: AuthPayload, courseId: string, videoId: string) {
+    const video = await this.loadVideo(courseId, videoId);
+    if (await this.videoLocked(user.sub, courseId, videoId)) {
+      throw new ForbiddenException({ code: "LOCKED", message: "Unlocks after the mock." });
+    }
+    const chapters = await this.prisma.chapter.findMany({
+      where: { videoId },
+      orderBy: { n: "asc" },
+      select: { n: true, title: true, startS: true },
+    });
+    const progress = await this.resume(user, courseId, videoId);
+    return {
+      ...progress,
+      n: video.n,
+      title: video.title,
+      youtubeId: video.youtubeId,
+      chapters,
+    };
+  }
+
   /** Accept a batch of watched ranges; store the raw rows, update the summary. */
   async report(user: AuthPayload, courseId: string, videoId: string, body: ReportWatchDto) {
+    if (await this.videoLocked(user.sub, courseId, videoId)) {
+      throw new ForbiddenException({ code: "LOCKED", message: "Unlocks after the mock." });
+    }
     const video = await this.loadVideo(courseId, videoId);
 
     const batch: Span[] = body.intervals
@@ -84,12 +109,38 @@ export class WatchService {
   private async loadVideo(courseId: string, videoId: string) {
     const video = await this.prisma.video.findFirst({
       where: { id: videoId, courseId },
-      select: { id: true, durationS: true },
+      select: { id: true, n: true, title: true, youtubeId: true, durationS: true },
     });
     if (!video) {
       throw new NotFoundException({ code: "NOT_FOUND", message: "Video not found in this course." });
     }
     return video;
+  }
+
+  private async videoLocked(userId: string, courseId: string, videoId: string) {
+    const now = new Date();
+    const raw = await this.prisma.timelineItem.findMany({
+      where: { courseId },
+      orderBy: { position: "asc" },
+    });
+    const mocks = await this.prisma.mock.findMany({
+      where: { id: { in: raw.filter((item) => item.type === "mock").map((item) => item.refId) } },
+      select: { id: true, unlockGate: true },
+    });
+    const mockGate = new Map(mocks.map((mock) => [mock.id, mock.unlockGate]));
+    const submitted = await this.prisma.attempt.findMany({
+      where: { userId, mockId: { in: mocks.map((mock) => mock.id) }, submittedAt: { not: null } },
+      select: { mockId: true },
+    });
+    const gates: GateItem[] = raw.map((item) => ({
+      id: item.id,
+      type: item.type,
+      refId: item.refId,
+      visible: item.visible,
+      releaseAt: item.releaseAt,
+      unlockGate: item.type === "mock" ? mockGate.get(item.refId) : false,
+    }));
+    return lockedVideoIds(gates, new Set(submitted.map((row) => row.mockId)), now).has(videoId);
   }
 
   private snapshot(

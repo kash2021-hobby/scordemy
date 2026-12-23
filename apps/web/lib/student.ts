@@ -11,14 +11,16 @@ export type Timeline = {
   course: {
     id: string;
     name: string;
+    nameAs?: string | null;
     batchName: string;
     teacherName: string;
     videoCount: number;
     completionPct: number;
   };
-  courses: Array<{ id: string; name: string }>;
+  courses: Array<{ id: string; name: string; nameAs?: string | null }>;
   items: Array<{
     id: string;
+    refId?: string;
     type: "video" | "pdf" | "session" | "mock";
     title: string;
     meta: string;

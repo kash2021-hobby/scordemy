@@ -160,6 +160,10 @@ a { color: inherit; text-decoration: none; }
   border: 0;
   width: 100%;
 }
+.stu-bottom { display: none; }
+html.lang-as body, html[lang="as"] body {
+  font-family: "Noto Sans Bengali", Figtree, sans-serif;
+}
 @media (max-width: 860px) {
   .login-web { grid-template-columns: 1fr; }
   .login-web-hero { min-height: 0; padding: 28px 24px 0; }
@@ -171,8 +175,37 @@ a { color: inherit; text-decoration: none; }
     margin-right: -24px;
   }
   .stu { flex-direction: column; }
-  .stu-side { width: 100%; }
+  .stu-side { display: none; }
+  .stu-main { padding: 16px 16px 110px; }
   .stu-tiles { grid-template-columns: 1fr 1fr; }
+  .stu-bottom {
+    display: flex;
+    position: fixed;
+    z-index: 20;
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+    padding: 7px 4px;
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    justify-content: space-around;
+    align-items: center;
+    box-shadow: 0 8px 16px rgba(23, 86, 160, 0.13);
+  }
+  .stu-bottom a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 52px;
+    padding: 6px 4px;
+    border-radius: 18px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #8c99a9;
+  }
+  .stu-bottom a.on { background: #e3eefd; color: #1b60d8; }
 }
 
 .adm { display: flex; min-height: 100vh; background: #edf5fb; }

@@ -23,6 +23,11 @@ export class MockController {
     return this.mocks.listGeneral(user);
   }
 
+  @Get("history")
+  history(@CurrentUser() user: AuthPayload) {
+    return this.mocks.history(user);
+  }
+
   @Post(":mockId/start")
   start(@CurrentUser() user: AuthPayload, @Param("mockId") mockId: string) {
     return this.mocks.start(user, mockId);

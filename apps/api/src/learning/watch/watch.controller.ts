@@ -24,6 +24,16 @@ export class WatchController {
     return this.watch.report(user, courseId, videoId, body);
   }
 
+  /** Player open: youtube id, chapters, resume position. Access-gated. */
+  @Get(":courseId/videos/:videoId")
+  play(
+    @CurrentUser() user: AuthPayload,
+    @Param("courseId") courseId: string,
+    @Param("videoId") videoId: string,
+  ) {
+    return this.watch.play(user, courseId, videoId);
+  }
+
   /** Resume snapshot: where to start the player. */
   @Get(":courseId/videos/:videoId/progress")
   resume(

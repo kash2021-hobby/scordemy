@@ -1,6 +1,7 @@
 "use client";
 
 import { api, logout, peekApi, readCachedMe } from "../../../lib/api";
+import { useI18n } from "../../../lib/i18n-context";
 import { type Billing, type Me, dueLabel, firstName, initial } from "../../../lib/student";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,11 +10,15 @@ type GrantPage = {
   data: Array<{ id: string; until: string; revokedAt: string | null }>;
 };
 
+type HistoryRow = { attemptId: string; mockId: string; title: string; score: number; submittedAt: string | null };
+
 export default function StudentYouPage() {
   const router = useRouter();
+  const { lang, setLang, t } = useI18n();
   const cachedMe = readCachedMe();
   const [me, setMe] = useState<Me | null>(cachedMe?.role === "student" ? cachedMe : null);
   const [billing, setBilling] = useState<Billing | null>(() => peekApi<Billing>("/me/billing"));
+  const [history, setHistory] = useState<HistoryRow[]>(() => peekApi<HistoryRow[]>("/mocks/history") ?? []);
   const [until, setUntil] = useState<string | null>(() => {
     const page = peekApi<GrantPage>("/me/grants");
     const live = page?.data.find((row) => !row.revokedAt && new Date(row.until) >= new Date());
@@ -36,11 +41,29 @@ export default function StudentYouPage() {
         setUntil(live?.until ?? null);
       })
       .catch(() => undefined);
+    api<HistoryRow[]>("/mocks/history")
+      .then(setHistory)
+      .catch(() => setHistory([]));
   }, [router]);
+
+  const maxScore = Math.max(1, ...history.map((row) => row.score));
+  const days =
+    until == null
+      ? null
+      : Math.max(
+          0,
+          Math.round(
+            (new Date(`${until.slice(0, 10)}T00:00:00+05:30`).getTime() -
+              new Date(
+                `${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T00:00:00+05:30`,
+              ).getTime()) /
+              86400000,
+          ),
+        );
 
   return (
     <>
-      <h1 className="stu-h">You</h1>
+      <h1 className="stu-h">{t("navYou")}</h1>
       <div className="stu-hero" style={{ marginBottom: 16 }}>
         <div className="bloom b1" />
         <div className="bloom b2" />
@@ -55,20 +78,67 @@ export default function StudentYouPage() {
         </div>
       </div>
       <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
-        <div style={{ fontSize: 11, color: "#5b6b7e", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>Plan</div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{me ? (me.plan === "paid" ? "Paid" : "Free") : "…"}</div>
+        <div style={{ fontSize: 11, color: "#5b6b7e", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>
+          {t("plan")}
+        </div>
+        <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{me ? (me.plan === "paid" ? t("paid") : t("free")) : "…"}</div>
         {until ? (
           <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 6 }}>
-            Access until {new Date(until).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}
+            {t("accessUntil")}{" "}
+            {new Date(until).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}
+            {days !== null ? ` · ${days} ${t("daysLeft")}` : ""}
           </div>
         ) : null}
       </div>
-      {billing?.next ? (
-        <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}</div>
-          <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>Due {dueLabel(billing.next.dueDate)}</div>
+      <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: "#5b6b7e", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>
+          {t("language")}
         </div>
-      ) : null}
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <button type="button" className={lang === "en" ? "chip b" : "chip"} onClick={() => void setLang("en")}>
+            {t("english")}
+          </button>
+          <button type="button" className={lang === "as" ? "chip b" : "chip"} onClick={() => void setLang("as")}>
+            {t("assamese")}
+          </button>
+        </div>
+      </div>
+      <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 12 }}>{t("results")}</div>
+        {history.length === 0 ? (
+          <div style={{ fontSize: 13, color: "#5b6b7e" }}>{t("noResults")}</div>
+        ) : (
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 88 }}>
+            {history.map((row) => (
+              <div key={row.attemptId} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                <div
+                  title={`${row.title}: ${row.score}`}
+                  style={{
+                    width: "100%",
+                    maxWidth: 28,
+                    height: `${Math.max(8, (row.score / maxScore) * 72)}px`,
+                    borderRadius: 6,
+                    background: "#1b60d8",
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 10 }}>{t("instalments")}</div>
+        {(billing?.instalments ?? []).length === 0 ? (
+          <div style={{ fontSize: 13, color: "#5b6b7e" }}>{t("noInstalments")}</div>
+        ) : (
+          (billing?.instalments ?? []).map((row) => (
+            <div key={row.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid #ebf3f9" }}>
+              <span style={{ fontSize: 13 }}>₹{row.amount.toLocaleString("en-IN")} · {dueLabel(row.dueDate)}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: row.status === "paid" ? "#0f7f4b" : "#1b60d8" }}>{row.status}</span>
+            </div>
+          ))
+        )}
+      </div>
       <button
         type="button"
         className="btnp"
@@ -78,7 +148,7 @@ export default function StudentYouPage() {
           router.replace("/");
         }}
       >
-        Log out
+        {t("logout")}
       </button>
     </>
   );

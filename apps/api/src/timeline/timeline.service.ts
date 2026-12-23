@@ -224,9 +224,9 @@ export class TimelineService {
     const siblings = await this.prisma.course.findMany({
       where: { batchId: course.batchId },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nameAs: true },
     });
-    const allowed: Array<{ id: string; name: string }> = [];
+    const allowed: Array<{ id: string; name: string; nameAs: string | null }> = [];
     for (const sibling of siblings) {
       try {
         await this.access.assertCourse(userId, sibling.id);
@@ -296,6 +296,7 @@ export class TimelineService {
       course: {
         id: course.id,
         name: course.name,
+        nameAs: course.nameAs,
         batchName: course.batch.name,
         teacherName: course.teacher.name ?? "Teacher",
         videoCount: videos.length,

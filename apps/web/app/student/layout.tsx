@@ -2,22 +2,26 @@
 
 import { Icon, type IconName } from "../../components/icons";
 import { loadMe, logout } from "../../lib/api";
+import { I18nProvider, useI18n } from "../../lib/i18n-context";
+import type { I18nKey } from "../../lib/i18n";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-const NAV: Array<[string, string, IconName]> = [
-  ["Home", "/student", "home"],
-  ["My batch", "/student/batch", "layers"],
-  ["GK & CA", "/student/gk", "book"],
-  ["Mock tests", "/student/mocks", "clip"],
-  ["Journey", "/student/journey", "route"],
-  ["You", "/student/you", "user"],
+const NAV: Array<[I18nKey, string, IconName]> = [
+  ["navHome", "/student", "home"],
+  ["navBatch", "/student/batch", "layers"],
+  ["navGk", "/student/gk", "book"],
+  ["navMocks", "/student/mocks", "clip"],
+  ["navJourney", "/student/journey", "route"],
+  ["navYou", "/student/you", "user"],
 ];
 
-export default function StudentLayout({ children }: { children: React.ReactNode }) {
+function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
+
   useEffect(() => {
     loadMe()
       .then((user) => {
@@ -26,21 +30,20 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       .catch(() => router.replace("/"));
   }, [router]);
 
+  function active(href: string) {
+    return pathname === href || (href !== "/student" && pathname.startsWith(`${href}/`));
+  }
+
   return (
     <div className="stu">
       <aside className="stu-side">
         <div className="brand">
           <span>S</span> Student
         </div>
-        {NAV.map(([label, href, icon]) => (
-          <Link
-            key={href}
-            href={href}
-            prefetch
-            className={pathname === href || (href !== "/student" && pathname.startsWith(`${href}/`)) ? "on" : ""}
-          >
+        {NAV.map(([key, href, icon]) => (
+          <Link key={href} href={href} prefetch className={active(href) ? "on" : ""}>
             <Icon name={icon} size={18} />
-            {label}
+            {t(key)}
           </Link>
         ))}
         <button
@@ -52,12 +55,28 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           }}
         >
           <Icon name="logout" size={18} />
-          Log out
+          {t("logout")}
         </button>
       </aside>
       <main className="stu-main">
         <div className="stu-wrap">{children}</div>
       </main>
+      <nav className="stu-bottom">
+        {NAV.filter(([key]) => key !== "navJourney").map(([key, href, icon]) => (
+          <Link key={href} href={href} className={active(href) ? "on" : ""}>
+            <Icon name={icon} size={20} />
+            {t(key)}
+          </Link>
+        ))}
+      </nav>
     </div>
+  );
+}
+
+export default function StudentLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <I18nProvider>
+      <Shell>{children}</Shell>
+    </I18nProvider>
   );
 }

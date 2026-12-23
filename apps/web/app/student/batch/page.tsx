@@ -3,7 +3,10 @@
 import { Icon } from "../../../components/icons";
 import { api, peekApi } from "../../../lib/api";
 import type { Timeline } from "../../../lib/student";
+import { courseTitle } from "../../../lib/i18n";
+import { useI18n } from "../../../lib/i18n-context";
 import { sampleIds } from "../../../lib/types";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -15,6 +18,7 @@ const KIND = {
 
 export default function StudentBatchPage() {
   const router = useRouter();
+  const { lang, t } = useI18n();
   const [courseId, setCourseId] = useState<string>(sampleIds.courseId);
   const [timeline, setTimeline] = useState<Timeline | null>(() =>
     peekApi<Timeline>(`/courses/${sampleIds.courseId}/timeline`),
@@ -40,7 +44,7 @@ export default function StudentBatchPage() {
 
   return (
     <>
-      <h1 className="stu-h">My batch</h1>
+      <h1 className="stu-h">{t("myBatch")}</h1>
       {error ? <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p> : null}
       {timeline ? (
         <>
@@ -50,7 +54,9 @@ export default function StudentBatchPage() {
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>{timeline.course.batchName}</div>
-              <div style={{ fontSize: 17, fontWeight: 800, margin: "2px 0" }}>{timeline.course.name}</div>
+              <div style={{ fontSize: 17, fontWeight: 800, margin: "2px 0" }}>
+                {courseTitle(lang, timeline.course.name, timeline.course.nameAs)}
+              </div>
               <div style={{ fontSize: 12, color: "#5b6b7e" }}>
                 {timeline.course.teacherName} · {timeline.course.videoCount} videos
               </div>
@@ -64,7 +70,7 @@ export default function StudentBatchPage() {
                 className={course.id === timeline.course.id ? "on" : ""}
                 onClick={() => setCourseId(course.id)}
               >
-                {course.name}
+                {courseTitle(lang, course.name, course.nameAs)}
               </button>
             ))}
           </div>
@@ -94,16 +100,26 @@ export default function StudentBatchPage() {
                     >
                       {done ? <Icon name="check" size={13} color="#fff" stroke={3} /> : locked ? <Icon name="lock" size={11} color="#8c99a9" /> : item.videoN}
                     </div>
-                    <div className="stu-card" style={{ padding: 14, opacity: locked ? 0.62 : 1 }}>
-                      <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>
-                        VIDEO {item.videoN} · {item.meta}
-                      </div>
-                      <div style={{ fontSize: 15, fontWeight: 700, margin: "4px 0 10px" }}>{item.title}</div>
-                      {locked ? (
+                    {locked ? (
+                      <div className="stu-card" style={{ padding: 14, opacity: 0.62 }}>
+                        <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>
+                          VIDEO {item.videoN} · {item.meta}
+                        </div>
+                        <div style={{ fontSize: 15, fontWeight: 700, margin: "4px 0 10px" }}>{item.title}</div>
                         <span className="chip o" style={{ height: 22, fontSize: 12 }}>
-                          <Icon name="lock" size={11} color="#5b6b7e" /> Unlocks after the mock
+                          <Icon name="lock" size={11} color="#5b6b7e" /> {item.lockReason ?? t("locked")}
                         </span>
-                      ) : (
+                      </div>
+                    ) : (
+                      <Link
+                        href={`/student/watch?courseId=${timeline.course.id}&videoId=${item.refId ?? item.id}`}
+                        className="stu-card"
+                        style={{ padding: 14, display: "block" }}
+                      >
+                        <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>
+                          VIDEO {item.videoN} · {item.meta}
+                        </div>
+                        <div style={{ fontSize: 15, fontWeight: 700, margin: "4px 0 10px" }}>{item.title}</div>
                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                           <div className="bar" style={{ flex: 1 }}>
                             <i
@@ -115,8 +131,8 @@ export default function StudentBatchPage() {
                           </div>
                           <span style={{ fontSize: 12, color: "#5b6b7e" }}>{item.progressPct ?? 0}%</span>
                         </div>
-                      )}
-                    </div>
+                      </Link>
+                    )}
                   </div>
                 );
               }
@@ -127,6 +143,7 @@ export default function StudentBatchPage() {
                   type="button"
                   onClick={() => {
                     if (item.type === "pdf" && item.fileId) openPdf(item.fileId, item.title);
+                    if (item.type === "mock" && item.refId) router.push("/student/mocks");
                   }}
                   style={{
                     position: "relative",

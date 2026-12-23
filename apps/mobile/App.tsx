@@ -22,6 +22,7 @@ import { Icon } from "./src/icons";
 import { NotesReader } from "./src/notes-reader";
 import { clearSession, deviceFingerprint, readAccessToken, readRefreshToken, saveSession } from "./src/session";
 import { StudentMocks } from "./src/mocks";
+import { VideoPlayer } from "./src/player";
 import {
   AdminTimelineCompanion,
   StudentBatch,
@@ -218,6 +219,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   const [tabHistory, setTabHistory] = useState<StudentTab[]>([]);
   const [notes, setNotes] = useState<OpenNotes | null>(null);
   const [batch, setBatch] = useState(false);
+  const [watch, setWatch] = useState<{ courseId: string; videoId: string } | null>(null);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -237,6 +239,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
 
   function selectTab(next: StudentTab) {
     setNotes(null);
+    setWatch(null);
     if (batch) setBatch(false);
     if (next === tab) return;
     setTabHistory((history) => [...history, tab]);
@@ -246,6 +249,10 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   function goBack() {
     if (notes) {
       setNotes(null);
+      return true;
+    }
+    if (watch) {
+      setWatch(null);
       return true;
     }
     if (batch) {
@@ -268,7 +275,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", goBack);
     return () => sub.remove();
-  }, [notes, batch, tab, tabHistory]);
+  }, [notes, watch, batch, tab, tabHistory]);
 
   async function signOut() {
     const refresh = await readRefreshToken();
@@ -278,6 +285,19 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
     });
     await clearSession();
     onSignedOut();
+  }
+
+  if (watch) {
+    return (
+      <LinearGradient colors={[...gradients.screen]} style={styles.shell}>
+        <VideoPlayer
+          token={token}
+          courseId={watch.courseId}
+          videoId={watch.videoId}
+          onBack={() => setWatch(null)}
+        />
+      </LinearGradient>
+    );
   }
 
   if (notes) {
@@ -302,6 +322,11 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
           <StudentBatch
             token={token}
             onOpenNotes={setNotes}
+            onOpenWatch={(courseId, videoId) => setWatch({ courseId, videoId })}
+            onOpenMocks={() => {
+              setBatch(false);
+              setTab("mocks");
+            }}
             onBack={() => {
               goBack();
             }}
@@ -326,6 +351,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             onOpenNotes={setNotes}
             onTab={selectTab}
             onBatch={() => setBatch(true)}
+            onOpenWatch={(courseId, videoId) => setWatch({ courseId, videoId })}
             onRefreshMe={refreshMe}
           />
         ) : null}

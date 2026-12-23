@@ -12,6 +12,8 @@ import {
   gkDay,
   greetingNow,
 } from "../../lib/student";
+import { courseTitle } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n-context";
 import { sampleIds } from "../../lib/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +21,7 @@ import { useEffect, useState } from "react";
 
 export default function StudentHomePage() {
   const router = useRouter();
+  const { lang, t } = useI18n();
   const cachedMe = readCachedMe();
   const [me, setMe] = useState<Me | null>(cachedMe?.role === "student" ? cachedMe : null);
   const [timeline, setTimeline] = useState<Timeline | null>(() =>
@@ -65,7 +68,7 @@ export default function StudentHomePage() {
             <div style={{ fontSize: 14, color: "#5b6b7e", fontWeight: 600 }}>
               {greetingNow()}, {me ? firstName(me.name) : "…"}
             </div>
-            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>Continue your batch.</div>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>{t("continueBatch")}</div>
           </div>
           <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>
             {timeline ? (
@@ -75,11 +78,11 @@ export default function StudentHomePage() {
             ) : null}
           </div>
           <div className="lbl" style={{ fontSize: 11.5, marginBottom: 9 }}>
-            Continue where you stopped
+            {t("continueWhere")}
           </div>
           {continueItem && timeline ? (
             <Link
-              href="/student/batch"
+              href={`/student/watch?courseId=${timeline.course.id}&videoId=${continueItem.refId ?? continueItem.id}`}
               className="stu-card"
               style={{ padding: 11, display: "flex", gap: 12, alignItems: "center" }}
             >
@@ -98,7 +101,7 @@ export default function StudentHomePage() {
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, color: "#5b6b7e" }}>
-                  {timeline.course.name} · Video {continueItem.videoN}
+                  {courseTitle(lang, timeline.course.name, timeline.course.nameAs)} · Video {continueItem.videoN}
                 </div>
                 <div style={{ fontSize: 14.5, fontWeight: 800, margin: "2px 0 8px", letterSpacing: "-.01em" }}>
                   {continueItem.title}
@@ -122,7 +125,7 @@ export default function StudentHomePage() {
             </Link>
           ) : (
             <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
-              {timeline ? "You are up to date on this course." : "Your batch timeline opens after access is granted."}
+              {timeline ? t("upToDate") : t("noAccess")}
             </div>
           )}
         </div>
@@ -157,7 +160,9 @@ export default function StudentHomePage() {
             <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0B4A2E" }}>
               Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}
             </div>
-            <div style={{ fontSize: 12, color: "#3E6B57" }}>Due {dueLabel(billing.next.dueDate)} · keeps your access active</div>
+            <div style={{ fontSize: 12, color: "#3E6B57" }}>
+              {t("due")} {dueLabel(billing.next.dueDate)} · {t("keepsAccess")}
+            </div>
           </div>
           <button
             type="button"
@@ -179,7 +184,7 @@ export default function StudentHomePage() {
               fontSize: 12.5,
             }}
           >
-            Pay
+            {t("pay")}
           </button>
         </div>
       ) : null}
@@ -189,7 +194,7 @@ export default function StudentHomePage() {
             <Icon name="book" size={19} color="#1A75BC" />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>GK today</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{t("gkToday")}</div>
             <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>{gk.length} new</div>
           </div>
         </Link>
@@ -198,7 +203,7 @@ export default function StudentHomePage() {
             <Icon name="clip" size={19} color="#7A4FD6" />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>Mock tests</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{t("mockTests")}</div>
             <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>{mocks} on the timeline</div>
           </div>
         </Link>
@@ -207,7 +212,7 @@ export default function StudentHomePage() {
             <Icon name="layers" size={19} color="#C2410C" />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>My batch</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{t("myBatch")}</div>
             <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>
               {timeline?.courses.length ?? 0} {timeline?.courses.length === 1 ? "course" : "courses"}
             </div>
@@ -218,15 +223,15 @@ export default function StudentHomePage() {
             <Icon name="help" size={19} color="#15924A" />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>My doubts</div>
-            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>Opens with the learning track</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{t("myDoubts")}</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>{t("doubtsSoon")}</div>
           </div>
         </div>
       </div>
       <div>
         <div className="stu-sec">
-          <h3>Today&apos;s current affairs</h3>
-          <Link href="/student/gk">Open book</Link>
+          <h3>{t("todayCa")}</h3>
+          <Link href="/student/gk">{t("openBook")}</Link>
         </div>
         {today && todayStamp ? (
           <button
@@ -253,9 +258,35 @@ export default function StudentHomePage() {
           </button>
         ) : (
           <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
-            No current-affairs chapter is published yet.
+            {t("noCa")}
           </div>
         )}
+      </div>
+      <div>
+        <div className="stu-sec">
+          <h3>{t("upNext")}</h3>
+          <Link href="/student/batch">{t("myBatch")}</Link>
+        </div>
+        {(timeline?.items.filter((item) => item.type === "video" && !item.locked) ?? []).slice(0, 3).map((item) => (
+          <Link
+            key={item.id}
+            href={`/student/watch?courseId=${timeline!.course.id}&videoId=${item.refId ?? item.id}`}
+            className="stu-card"
+            style={{ padding: 12, display: "flex", marginBottom: 8, gap: 10, alignItems: "center" }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#1b60d8" }}>V{item.videoN}</div>
+            <div style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{item.title}</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e" }}>{item.progressPct ?? 0}%</div>
+          </Link>
+        ))}
+      </div>
+      <div>
+        <div className="stu-sec">
+          <h3>{t("offers")}</h3>
+        </div>
+        <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
+          {t("offersEmpty")}
+        </div>
       </div>
     </div>
   );

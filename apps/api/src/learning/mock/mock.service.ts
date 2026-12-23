@@ -102,6 +102,29 @@ export class MockService {
     return mocks.map((mock) => this.present(mock, "Weekly general test", mock._count.questions, now));
   }
 
+  /** Submitted attempts for the profile results chart (S09). */
+  async history(user: AuthPayload) {
+    if (user.role !== "student") throw this.forbidden("Students only.");
+    const attempts = await this.prisma.attempt.findMany({
+      where: { userId: user.sub, submittedAt: { not: null } },
+      orderBy: { submittedAt: "asc" },
+      take: 20,
+      include: { mock: { select: { general: true } } },
+    });
+    const titles = await this.prisma.timelineItem.findMany({
+      where: { type: "mock", refId: { in: attempts.map((row) => row.mockId) } },
+      select: { refId: true, title: true },
+    });
+    const titleBy = new Map(titles.map((row) => [row.refId, row.title]));
+    return attempts.map((row) => ({
+      attemptId: row.id,
+      mockId: row.mockId,
+      title: titleBy.get(row.mockId) ?? (row.mock.general ? "Weekly general test" : "Mock test"),
+      score: row.score ?? 0,
+      submittedAt: row.submittedAt?.toISOString() ?? null,
+    }));
+  }
+
   /** Open the test: create the attempt (or resume it), return questions without answer keys. */
   async start(user: AuthPayload, mockId: string) {
     if (user.role !== "student") throw this.forbidden("Students only.");
