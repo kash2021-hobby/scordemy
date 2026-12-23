@@ -12,7 +12,10 @@ import {
   percentileOf,
   rankOf,
   remainingSeconds,
+  reviewOf,
   scoreAttempt,
+  weakChaptersOf,
+  wrongQuestionIds,
 } from "./mock.logic";
 
 type CourseMock = {
@@ -190,7 +193,6 @@ export class MockService {
     });
     const allScores = others.map((row) => row.score ?? 0);
     const rank = rankOf(score, allScores);
-    const percentile = percentileOf(score, allScores);
 
     const updated = await this.prisma.attempt.update({
       where: { id: attempt.id },
@@ -204,24 +206,14 @@ export class MockService {
       },
     });
     await this.events.emit(user.sub, "mock", { mockId, phase: "submit", score });
-
-    return {
-      attempt: {
-        id: updated.id,
-        submittedAt: updated.submittedAt?.toISOString() ?? null,
-        correct,
-        wrong,
-        score,
-        rank,
-        percentile,
-        accuracy: accuracyOf(correct, wrong),
-        attemptsCount: allScores.length + 1,
-        negMark: mock.negMark,
-      },
-    };
+    return this.result(user, updated.id);
   }
 
-  /** Re-read a submitted attempt (results page). */
+  /**
+   * Re-read a submitted attempt (results page). Rank/percentile are recomputed live
+   * (Handbook 6.6 "on close + every 5 min while open"), and weak chapters + a
+   * review list are derived from the wrong answers.
+   */
   async result(user: AuthPayload, attemptId: string) {
     if (user.role !== "student") throw this.forbidden("Students only.");
     const attempt = await this.prisma.attempt.findFirst({
@@ -232,6 +224,48 @@ export class MockService {
       throw this.badRequest("This attempt has not been submitted yet.");
     }
     const mock = await this.loadMock(attempt.mockId);
+    const score = attempt.score ?? 0;
+
+    // Live leaderboard position over everyone who has submitted.
+    const others = await this.prisma.attempt.findMany({
+      where: { mockId: attempt.mockId, submittedAt: { not: null } },
+      select: { score: true },
+    });
+    const allScores = others.map((row) => row.score ?? 0);
+    const liveRank = rankOf(score, allScores);
+    const livePercentile = percentileOf(score, allScores);
+
+    // Wrong answers → weak chapters + a per-question review list.
+    const reviewQuestions = await this.prisma.question.findMany({
+      where: { mockId: attempt.mockId, approved: true },
+      select: { id: true, text: true, options: true, answerIdx: true, explanation: true, sourcePdfId: true },
+    });
+    const titles = await this.prisma.gkChapter.findMany({ select: { pdfId: true, title: true } });
+    const chapterTitleByPdf: Record<string, string> = {};
+    for (const row of titles) {
+      if (row.pdfId) chapterTitleByPdf[row.pdfId] = row.title;
+    }
+    const finalAnswers = answersOf(attempt);
+    const correctKey = Object.fromEntries(reviewQuestions.map((question) => [question.id, question.answerIdx]));
+    const wrongIds = wrongQuestionIds(finalAnswers, correctKey);
+    const weakChapters = weakChaptersOf(
+      reviewQuestions.map((question) => ({ id: question.id, sourcePdfId: question.sourcePdfId })),
+      wrongIds,
+      chapterTitleByPdf,
+    );
+    const review = reviewOf(
+      reviewQuestions.map((question) => ({
+        id: question.id,
+        text: question.text,
+        options: question.options as string[],
+        answerIdx: question.answerIdx,
+        explanation: question.explanation,
+        sourcePdfId: question.sourcePdfId,
+      })),
+      finalAnswers,
+      wrongIds,
+    );
+
     return {
       attempt: {
         id: attempt.id,
@@ -240,10 +274,14 @@ export class MockService {
         submittedAt: attempt.submittedAt.toISOString(),
         correct: attempt.correct,
         wrong: attempt.wrong,
-        score: attempt.score ?? 0,
-        rank: attempt.rank,
+        score,
+        rank: liveRank,
+        percentile: livePercentile,
         accuracy: accuracyOf(attempt.correct, attempt.wrong),
+        attemptsCount: allScores.length,
         negMark: mock.negMark,
+        weakChapters,
+        review,
       },
     };
   }

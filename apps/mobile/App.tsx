@@ -21,6 +21,7 @@ import { TabBar, type StudentTab } from "./src/chrome";
 import { Icon } from "./src/icons";
 import { NotesReader } from "./src/notes-reader";
 import { clearSession, deviceFingerprint, readAccessToken, readRefreshToken, saveSession } from "./src/session";
+import { StudentMocks } from "./src/mocks";
 import {
   AdminTimelineCompanion,
   StudentBatch,
@@ -342,18 +343,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             <Text style={styles.pageSub}>Journey opens in a later phase. Home, batch, GK, and You are ready now.</Text>
           </ScrollView>
         ) : null}
-        {student && tab === "mocks" ? (
-          <ScrollView
-            style={styles.body}
-            contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, flexGrow: 1 }]}
-            alwaysBounceVertical
-            overScrollMode="always"
-            refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
-          >
-            <Text style={styles.pageTitle}>Mock tests</Text>
-            <Text style={styles.pageSub}>Mock tests open from the learning track. The batch timeline already lists each mock.</Text>
-          </ScrollView>
-        ) : null}
+        {student && tab === "mocks" ? <StudentMocks token={token} /> : null}
         {admin ? <AdminTimelineCompanion token={token} onSignOut={signOut} /> : null}
         {!student && !admin ? (
           <ScrollView

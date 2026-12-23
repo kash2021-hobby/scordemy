@@ -1,7 +1,7 @@
 import { colors, gradients } from "./tokens";
 import { sampleIds } from "./types";
 import type { MeResponse } from "./types";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,7 +10,7 @@ import { api, rewriteLocalApiUrl } from "./api";
 import type { StudentTab } from "./chrome";
 import { Icon, type IconName } from "./icons";
 import { PullRefresh, usePullRefresh } from "./refresh";
-import { Text } from "./type";
+import { Text, TextInput } from "./type";
 
 type Billing = {
   next: { id: string; amount: number; dueDate: string; status: string } | null;
@@ -62,6 +62,10 @@ type GkChapter = {
   title: string;
   pdfId: string | null;
   pages: number;
+  /** S08 · read state — how far this student has read, in pages. */
+  tags?: string[];
+  maxPage?: number;
+  read?: boolean;
 };
 
 export type OpenNotes = { fileId: string; title: string; pages?: number };
@@ -93,6 +97,15 @@ function gkDay(day: string) {
     d: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric" }),
     m: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", month: "short" }).toUpperCase(),
   };
+}
+
+/** S08 · the GK book groups chapters Month → Day (newest first). */
+function gkMonthLabel(day: string) {
+  return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function Ring({ value }: { value: number }) {
@@ -470,6 +483,9 @@ export function StudentBatch({
 export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: (notes: OpenNotes) => void }) {
   const insets = useSafeAreaInsets();
   const [gk, setGk] = useState<GkChapter[]>([]);
+  const [q, setQ] = useState("");
+  const [tag, setTag] = useState("");
+  const [marking, setMarking] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
       setGk(await api<GkChapter[]>("/gk", undefined, token));
@@ -482,6 +498,45 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
   }, [load]);
   const { refreshing, onRefresh } = usePullRefresh(load);
   const pages = gk.reduce((sum, chapter) => sum + chapter.pages, 0);
+
+  // S08 · search + tag filter over the published list; Month → Day, newest first.
+  const allTags = useMemo(() => {
+    const seen = new Set<string>();
+    for (const chapter of gk) for (const t of chapter.tags ?? []) seen.add(t);
+    return [...seen];
+  }, [gk]);
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return gk.filter((chapter) => {
+      if (tag && !chapter.tags?.includes(tag)) return false;
+      if (needle) {
+        const hay = `${chapter.title} ${(chapter.tags ?? []).join(" ")}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [gk, q, tag]);
+  const byMonth = useMemo(() => {
+    const groups = new Map<string, GkChapter[]>();
+    for (const chapter of visible) {
+      const label = gkMonthLabel(chapter.date);
+      const list = groups.get(label);
+      if (list) list.push(chapter);
+      else groups.set(label, [chapter]);
+    }
+    return [...groups.entries()];
+  }, [visible]);
+
+  async function markRead(chapter: GkChapter) {
+    setMarking(chapter.id);
+    try {
+      await api(`/gk/${chapter.id}/pages`, { method: "POST", body: JSON.stringify({ page: chapter.pages }) }, token);
+      await load();
+    } finally {
+      setMarking(null);
+    }
+  }
+
   return (
     <ScrollView
       style={styles.screen}
@@ -500,28 +555,84 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
           </Text>
         </View>
       </LinearGradient>
-      {gk.map((chapter) => {
-        const stamp = gkDay(chapter.date);
-        return (
-          <Pressable
-            key={chapter.id}
-            style={styles.caCard}
-            onPress={() => {
-              if (chapter.pdfId) onOpenNotes({ fileId: chapter.pdfId, title: chapter.title, pages: chapter.pages });
-            }}
-          >
-            <View style={styles.gkDate}>
-              <Text style={styles.caDay}>{stamp.d}</Text>
-              <Text style={styles.metaBold}>{stamp.m}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.otherTitle}>{chapter.title}</Text>
-              <Text style={styles.meta}>{chapter.pages} pages · your number is printed on each page</Text>
-            </View>
-            <Icon name="chevR" size={16} color={colors.mut2} />
-          </Pressable>
-        );
-      })}
+      <TextInput
+        value={q}
+        onChangeText={setQ}
+        placeholder="Search chapters and tags…"
+        placeholderTextColor={colors.mut2}
+        style={styles.gkSearch}
+      />
+      {allTags.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gkTags}>
+          {allTags.map((t) => (
+            <Pressable
+              key={t}
+              onPress={() => setTag(tag === t ? "" : t)}
+              style={[styles.gkTagChip, tag === t ? styles.gkTagOn : null]}
+            >
+              <Text style={[styles.gkTagText, tag === t ? styles.gkTagTextOn : null]}>{t}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {gk.length > 0 && visible.length === 0 ? (
+        <Text style={[styles.meta, { textAlign: "center", paddingVertical: 14 }]}>Nothing matches your search.</Text>
+      ) : null}
+      {byMonth.map(([month, chapters]) => (
+        <View key={month}>
+          <Text style={styles.gkMonthLabel}>{month}</Text>
+          {chapters.map((chapter) => {
+            const stamp = gkDay(chapter.date);
+            const isRead = Boolean(chapter.read);
+            const pct = chapter.pages > 0 ? Math.min(100, Math.round(((chapter.maxPage ?? 0) / chapter.pages) * 100)) : 0;
+            return (
+              <View key={chapter.id} style={styles.caCard}>
+                <View style={[styles.gkDate, { borderRightWidth: 0, paddingVertical: 14 }]}>
+                  <Text style={[styles.caDay, isRead ? { opacity: 0.45 } : null]}>{isRead ? "✓" : stamp.d}</Text>
+                  <Text style={styles.metaBold}>{stamp.m}</Text>
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Pressable
+                    onPress={() => {
+                      if (chapter.pdfId) onOpenNotes({ fileId: chapter.pdfId, title: chapter.title, pages: chapter.pages });
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Text style={[styles.otherTitle, { flex: 1, color: isRead ? colors.mut : colors.ink }]}>
+                        {chapter.title}
+                      </Text>
+                      <Icon name="chevR" size={16} color={colors.mut2} />
+                    </View>
+                    <Text style={styles.meta}>
+                      {chapter.pages} pages{chapter.tags?.length ? ` · ${chapter.tags.join(" · ")}` : ""} · your number is printed on each page
+                    </Text>
+                    <View style={styles.gkReadBar}>
+                      <View
+                        style={[
+                          styles.gkReadFill,
+                          { width: `${isRead ? 100 : pct}%`, backgroundColor: isRead ? colors.green : colors.blue },
+                        ]}
+                      />
+                    </View>
+                  </Pressable>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <Text style={styles.meta}>{isRead ? "Read" : `${pct}% read`}</Text>
+                    {!isRead ? (
+                      <Pressable
+                        onPress={() => void markRead(chapter)}
+                        disabled={marking === chapter.id}
+                        style={styles.gkMarkBtn}
+                      >
+                        <Text style={styles.gkMarkText}>{marking === chapter.id ? "…" : "Mark as read"}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ))}
     </ScrollView>
   );
 }
@@ -1102,6 +1213,50 @@ const styles = StyleSheet.create({
     borderRightColor: colors.line,
     paddingRight: 10,
   },
+  gkSearch: {
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
+  gkTags: { flexDirection: "row", gap: 6, marginBottom: 8, paddingBottom: 4 },
+  gkTagChip: {
+    height: 26,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+  },
+  gkTagOn: { borderColor: colors.blue, backgroundColor: colors.blueL },
+  gkTagText: { fontSize: 12, fontWeight: "700", color: colors.mut2 },
+  gkTagTextOn: { color: colors.blue },
+  gkMonthLabel: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: colors.mut,
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  gkReadBar: { height: 4, borderRadius: 2, backgroundColor: colors.line, overflow: "hidden" },
+  gkReadFill: { height: 4, borderRadius: 2 },
+  gkMarkBtn: {
+    height: 24,
+    borderRadius: 9,
+    backgroundColor: colors.blueL,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+  },
+  gkMarkText: { fontSize: 11.5, fontWeight: "800", color: colors.blue },
   youHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
   iconBtn: {
     width: 38,

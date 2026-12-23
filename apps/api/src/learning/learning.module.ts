@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { MockModule } from "./mock/mock.module";
+import { WatchModule } from "./watch/watch.module";
 
 /**
  * Learning track adds video progress, mocks, doubts, and the journey here.
@@ -7,6 +8,6 @@ import { MockModule } from "./mock/mock.module";
  * Contracts: docs/contracts.md
  */
 @Module({
-  imports: [MockModule],
+  imports: [MockModule, WatchModule],
 })
 export class LearningModule {}

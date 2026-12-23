@@ -45,7 +45,20 @@ export type GkChapter = {
   title: string;
   pdfId: string | null;
   pages: number;
+  /** S08 · read state — how far this student has read, in pages. */
+  tags?: string[];
+  maxPage?: number;
+  read?: boolean;
 };
+
+/** A month label for the GK book's Month → Day grouping (Handbook 5.4). */
+export function gkMonth(day: string) {
+  return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    month: "long",
+    year: "numeric",
+  });
+}
 
 export function dueLabel(day: string) {
   return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
@@ -106,6 +119,14 @@ export type MockStart = {
   submitted: boolean;
 };
 
+export type MockReview = {
+  questionId: string;
+  text: string;
+  chosen: number | null;
+  correctText: string;
+  explanation: string | null;
+};
+
 export type MockResult = {
   attempt: {
     id: string;
@@ -118,6 +139,8 @@ export type MockResult = {
     accuracy: number | null;
     attemptsCount: number;
     negMark: number;
+    weakChapters?: string[];
+    review?: MockReview[];
   };
 };
 

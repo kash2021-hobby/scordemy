@@ -7,7 +7,7 @@
     "start": "node dist/main.js",
     "build": "nest build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/auth/phone.test.ts src/auth/otp.logic.test.ts src/auth/role.logic.test.ts src/access/access.logic.test.ts src/access/grant.logic.test.ts src/common/pagination.test.ts src/files/signed-url.logic.test.ts src/files/file-access.logic.test.ts src/timeline/timeline.logic.test.ts src/payments/payment.logic.test.ts src/schedule/schedule.logic.test.ts src/students/students.logic.test.ts src/dashboard/dashboard.logic.test.ts src/learning/mock/mock.logic.test.ts",
+    "test": "tsx --test src/auth/phone.test.ts src/auth/otp.logic.test.ts src/auth/role.logic.test.ts src/access/access.logic.test.ts src/access/grant.logic.test.ts src/common/pagination.test.ts src/files/signed-url.logic.test.ts src/files/file-access.logic.test.ts src/timeline/timeline.logic.test.ts src/payments/payment.logic.test.ts src/schedule/schedule.logic.test.ts src/students/students.logic.test.ts src/dashboard/dashboard.logic.test.ts src/learning/mock/mock.logic.test.ts src/learning/watch/watch.logic.test.ts",
     "openapi:types": "tsx src/openapi/write-spec.ts && openapi-typescript openapi.json -o src/generated/schema.ts",
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate"

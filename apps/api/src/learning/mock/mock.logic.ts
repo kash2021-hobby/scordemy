@@ -69,3 +69,83 @@ export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; m
 export function remainingSeconds(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }, now: Date): number {
   return Math.max(0, Math.ceil((mockClosesAt(mock).getTime() - now.getTime()) / 1000));
 }
+
+/** A question carrying just enough for the result screen to review a wrong answer. */
+export type ReviewQuestion = {
+  id: string;
+  text: string;
+  options: string[];
+  answerIdx: number;
+  explanation: string | null;
+  sourcePdfId: string | null;
+};
+
+/** The ids of questions the student got wrong (skips are not "wrong"). */
+export function wrongQuestionIds(
+  answers: AnswerMap,
+  correctKey: Record<string, number>,
+): string[] {
+  return Object.entries(answers)
+    .filter(
+      ([questionId, choice]) =>
+        choice !== null &&
+        choice !== undefined &&
+        Object.prototype.hasOwnProperty.call(correctKey, questionId) &&
+        choice !== correctKey[questionId],
+    )
+    .map(([questionId]) => questionId);
+}
+
+/**
+ * Handbook 6.6 — weak chapters = chapters of the wrongly answered questions, mapped
+ * through `question.source_pdf_id → chapter title`. Questions without a source are
+ * skipped. Returns a de-duplicated list in first-seen order.
+ */
+export function weakChaptersOf(
+  questions: Array<Pick<ReviewQuestion, "id" | "sourcePdfId">>,
+  wrongIds: string[],
+  chapterTitleByPdf: Record<string, string>,
+): string[] {
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const questionId of wrongIds) {
+    const question = byId.get(questionId);
+    if (!question?.sourcePdfId) continue;
+    const title = chapterTitleByPdf[question.sourcePdfId];
+    if (title && !seen.has(title)) {
+      seen.add(title);
+      out.push(title);
+    }
+  }
+  return out;
+}
+
+/** One entry per wrongly answered question, for the "review your answers" list. */
+export function reviewOf(
+  questions: ReviewQuestion[],
+  answers: AnswerMap,
+  wrongIds: string[],
+): Array<{
+  questionId: string;
+  text: string;
+  chosen: number | null;
+  correctText: string;
+  explanation: string | null;
+}> {
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  return wrongIds
+    .map((questionId) => {
+      const question = byId.get(questionId);
+      if (!question) return null;
+      const chosen = answers[questionId] ?? null;
+      return {
+        questionId,
+        text: question.text,
+        chosen,
+        correctText: question.options[question.answerIdx] ?? "",
+        explanation: question.explanation,
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null);
+}

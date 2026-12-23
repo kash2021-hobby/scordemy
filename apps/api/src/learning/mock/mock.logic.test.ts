@@ -8,7 +8,10 @@ import {
   percentileOf,
   rankOf,
   remainingSeconds,
+  reviewOf,
   scoreAttempt,
+  weakChaptersOf,
+  wrongQuestionIds,
 } from "./mock.logic";
 
 describe("scoreAttempt", () => {
@@ -74,6 +77,37 @@ describe("mmss", () => {
     assert.equal(mmss(59), "0:59");
     assert.equal(mmss(60), "1:00");
     assert.equal(mmss(1122), "18:42");
+  });
+});
+
+describe("weak chapters + review (Handbook 6.6)", () => {
+  const questions = [
+    { id: "q1", text: "A?", options: ["a1", "a2"], answerIdx: 0, explanation: "e1", sourcePdfId: "pdf1" },
+    { id: "q2", text: "B?", options: ["b1", "b2"], answerIdx: 1, explanation: null, sourcePdfId: "pdf1" },
+    { id: "q3", text: "C?", options: ["c1", "c2"], answerIdx: 0, explanation: "e3", sourcePdfId: null },
+  ];
+  const answers = { q1: 1, q2: 1, q3: 0 }; // q1 wrong, q3 wrong, q2 right
+  const key = { q1: 0, q2: 1, q3: 1 };
+
+  it("lists the wrong question ids", () => {
+    assert.deepEqual(wrongQuestionIds(answers, key), ["q1", "q3"]);
+  });
+
+  it("maps wrong answers to chapter titles, skipping unmapped questions", () => {
+    const titles = weakChaptersOf(questions, ["q1", "q3"], { pdf1: "Orunodoi 3.0" });
+    assert.deepEqual(titles, ["Orunodoi 3.0"]);
+  });
+
+  it("builds a review row for each wrong question", () => {
+    const review = reviewOf(questions, answers, ["q1", "q3"]);
+    assert.equal(review.length, 2);
+    assert.deepEqual(
+      review.map((row) => [row.questionId, row.chosen, row.correctText]),
+      [
+        ["q1", 1, "a1"],
+        ["q3", 0, "c1"],
+      ],
+    );
   });
 });
 

@@ -20,6 +20,7 @@ export default function StudentMocksPage() {
   const [course, setCourse] = useState<MockListItem[]>(() => peekApi<MockListItem[]>("/mocks/course") ?? []);
   const [general, setGeneral] = useState<MockListItem[]>(() => peekApi<MockListItem[]>("/mocks/general") ?? []);
   const [active, setActive] = useState<MockStart | null>(null);
+  const [preview, setPreview] = useState<MockResult | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,8 +33,9 @@ export default function StudentMocksPage() {
     setOpeningId(item.id);
     setError(null);
     try {
-      const started = await api<MockStart>(`/mocks/${item.id}/start`, { method: "POST", body: "{}" });
-      setActive(started);
+      const started = await api<MockStart | MockResult>(`/mocks/${item.id}/start`, { method: "POST", body: "{}" });
+      if ("questions" in started) setActive(started);
+      else setPreview(started);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open the test");
     } finally {
@@ -48,13 +50,16 @@ export default function StudentMocksPage() {
         onExit={(result) => {
           setActive(null);
           if (result) {
-            // Refresh the list so phase/counters update after a submission.
             api<MockListItem[]>("/mocks/course").then(setCourse).catch(() => undefined);
             api<MockListItem[]>("/mocks/general").then(setGeneral).catch(() => undefined);
           }
         }}
       />
     );
+  }
+
+  if (preview) {
+    return <ResultView result={preview} onBack={() => setPreview(null)} />;
   }
 
   return (
@@ -223,43 +228,8 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
     return `${m}:${String(sec).padStart(2, "0")}`;
   }
 
-  // Result view.
   if (result) {
-    const a = result.attempt;
-    return (
-      <div className="stu-hero" style={{ background: "linear-gradient(140deg,#EAF3FF,#F4F9FF)" }}>
-        <div className="rel" style={{ display: "grid", gap: 16, placeItems: "center", textAlign: "center" }}>
-          <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-.02em" }}>
-            {a.score.toLocaleString("en-IN")}
-          </div>
-          <div style={{ fontSize: 13, color: "#5b6b7e", fontWeight: 700 }}>
-            Rank {a.rank} of {a.attemptsCount} · {a.percentile}th percentile
-          </div>
-          <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
-            <span>Correct: <b>{a.correct}</b></span>
-            <span>Wrong: <b>{a.wrong}</b></span>
-            {a.accuracy !== null ? <span>Accuracy: <b>{a.accuracy}%</b></span> : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => onExit(true)}
-            style={{
-              height: 36,
-              padding: "0 18px",
-              border: 0,
-              borderRadius: 11,
-              background: "#1b60d8",
-              color: "#fff",
-              fontWeight: 800,
-              fontSize: 13,
-              marginTop: 6,
-            }}
-          >
-            Back to mocks
-          </button>
-        </div>
-      </div>
-    );
+    return <ResultView result={result} onBack={() => onExit(true)} />;
   }
 
   const q = start.questions[current];
@@ -404,5 +374,59 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
         </button>
       </div>
     </>
+  );
+}
+
+function ResultView({ result, onBack }: { result: MockResult; onBack: () => void }) {
+  const a = result.attempt;
+  return (
+    <div className="stu-hero" style={{ background: "linear-gradient(140deg,#EAF3FF,#F4F9FF)" }}>
+      <div className="rel" style={{ display: "grid", gap: 16, placeItems: "center", textAlign: "center" }}>
+        <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-.02em" }}>
+          {a.score.toLocaleString("en-IN")}
+        </div>
+        <div style={{ fontSize: 13, color: "#5b6b7e", fontWeight: 700 }}>
+          Rank {a.rank} of {a.attemptsCount} · {a.percentile}th percentile
+        </div>
+        <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
+          <span>Correct: <b>{a.correct}</b></span>
+          <span>Wrong: <b>{a.wrong}</b></span>
+          {a.accuracy !== null ? <span>Accuracy: <b>{a.accuracy}%</b></span> : null}
+        </div>
+        {a.weakChapters && a.weakChapters.length > 0 ? (
+          <div style={{ fontSize: 13, color: "#5b6b7e", maxWidth: 420 }}>
+            Weak chapters: {a.weakChapters.join(" · ")}
+          </div>
+        ) : null}
+        {a.review && a.review.length > 0 ? (
+          <div style={{ textAlign: "left", width: "100%", display: "grid", gap: 8 }}>
+            {a.review.slice(0, 5).map((item) => (
+              <div key={item.questionId} className="stu-card" style={{ padding: 12, fontSize: 13 }}>
+                <div style={{ fontWeight: 700 }}>{item.text}</div>
+                <div style={{ color: "#5b6b7e", marginTop: 4 }}>Correct: {item.correctText}</div>
+                {item.explanation ? <div style={{ marginTop: 4 }}>{item.explanation}</div> : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          onClick={onBack}
+          style={{
+            height: 36,
+            padding: "0 18px",
+            border: 0,
+            borderRadius: 11,
+            background: "#1b60d8",
+            color: "#fff",
+            fontWeight: 800,
+            fontSize: 13,
+            marginTop: 6,
+          }}
+        >
+          Back to mocks
+        </button>
+      </div>
+    </div>
   );
 }
