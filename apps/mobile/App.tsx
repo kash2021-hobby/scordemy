@@ -1,13 +1,12 @@
 import { colors, gradients } from "./src/tokens";
 import { type MeResponse, type SendOtpResponse, type VerifyOtpResponse } from "./src/types";
-import {
-  Figtree_400Regular,
-  Figtree_500Medium,
-  Figtree_600SemiBold,
-  Figtree_700Bold,
-  Figtree_800ExtraBold,
-} from "@expo-google-fonts/figtree";
-import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
+// One file each: importing from the package root puts all 30 font files in the app.
+import { Figtree_400Regular } from "@expo-google-fonts/figtree/400Regular";
+import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
+import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
+import { Figtree_700Bold } from "@expo-google-fonts/figtree/700Bold";
+import { Figtree_800ExtraBold } from "@expo-google-fonts/figtree/800ExtraBold";
+import { JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono/700Bold";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";

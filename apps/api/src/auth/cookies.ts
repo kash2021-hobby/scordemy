@@ -1,8 +1,9 @@
 import type { Response } from "express";
+import { isDeployed } from "../common/startup.logic";
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from "./otp.logic";
 
 export function setAuthCookies(response: Response, accessToken: string, refreshToken: string) {
-  const secure = process.env.NODE_ENV === "production";
+  const secure = isDeployed(process.env);
   response.cookie("access_token", accessToken, {
     httpOnly: true,
     sameSite: "lax",

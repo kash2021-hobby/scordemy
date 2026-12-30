@@ -55,20 +55,6 @@ export function mockClosesAt(mock: { opensAt: Date | null; closesAt: Date | null
   return new Date();
 }
 
-/**
- * When one student's time is up: `minutes` after they pressed Start, or when the
- * test closes, whichever comes first. A practice test can stay open for weeks and
- * still give each student 30 minutes. The Sunday test closes for everyone at once.
- */
-export function attemptEndsAt(
-  mock: { opensAt: Date | null; closesAt: Date | null; minutes: number },
-  startedAt: Date,
-): Date {
-  const own = startedAt.getTime() + mock.minutes * 60 * 1000;
-  if (!mock.closesAt && !mock.opensAt) return new Date(own);
-  return new Date(Math.min(own, mockClosesAt(mock).getTime()));
-}
-
 export type MockPhase = "not-open" | "open" | "closed";
 
 export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }, now: Date): MockPhase {
@@ -77,26 +63,60 @@ export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; m
 }
 
 /**
- * What a submission counts. While the student has time, the answers sent with it.
- * After the clock, only what was already saved, and the attempt is dated to the
- * moment their time ended.
+ * When one student's time is up: their own start plus the mock's minutes, but
+ * never after the mock closes. A mock with no opening or closing time can be
+ * taken any day, so only the student's own minutes count.
+ */
+export function attemptDeadline(
+  mock: { opensAt: Date | null; closesAt: Date | null; minutes: number },
+  startedAt: Date,
+): Date {
+  const own = new Date(startedAt.getTime() + mock.minutes * 60 * 1000);
+  if (!mock.closesAt && !mock.opensAt) return own;
+  const close = mockClosesAt(mock);
+  return close.getTime() < own.getTime() ? close : own;
+}
+
+/**
+ * What a submission counts. While the student has time left, the answers sent
+ * with it. After the deadline, only what was already saved, and the attempt is
+ * dated to the deadline.
  */
 export function finalSubmission(
-  endsAt: Date,
+  deadline: Date,
   saved: AnswerMap,
   sent: AnswerMap,
   now: Date,
 ): { answers: AnswerMap; submittedAt: Date } {
-  if (endsAt.getTime() < now.getTime()) return { answers: saved, submittedAt: endsAt };
+  if (deadline.getTime() < now.getTime()) return { answers: saved, submittedAt: deadline };
   return { answers: sent, submittedAt: now };
+}
+
+/** Problem with a hand-written question, or null. */
+export function questionError(options: string[], answerIdx: number): string | null {
+  const clean = options.map((option) => option.trim());
+  if (clean.some((option) => !option)) return "Fill in all four options.";
+  if (new Set(clean.map((option) => option.toLowerCase())).size !== clean.length) return "Two options are the same.";
+  if (answerIdx < 0 || answerIdx >= clean.length) return "Mark the correct option.";
+  return null;
+}
+
+/** Problem with when a mock can be taken, or null. */
+export function windowError(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }): string | null {
+  if (!mock.closesAt) return null;
+  if (!mock.opensAt) return "Set an opening time before a closing time.";
+  if (mock.closesAt.getTime() < mock.opensAt.getTime() + mock.minutes * 60 * 1000) {
+    return "The mock must stay open for at least its full duration.";
+  }
+  return null;
 }
 
 /**
  * Server-authoritative countdown. The client renders from this clock, never from
  * its own local timer — closing the app does not stop it.
  */
-export function remainingSeconds(endsAt: Date, now: Date): number {
-  return Math.max(0, Math.ceil((endsAt.getTime() - now.getTime()) / 1000));
+export function remainingSeconds(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }, now: Date): number {
+  return Math.max(0, Math.ceil((mockClosesAt(mock).getTime() - now.getTime()) / 1000));
 }
 
 /** A question carrying just enough for the result screen to review a wrong answer. */

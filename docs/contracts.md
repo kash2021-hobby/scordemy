@@ -23,6 +23,16 @@ Admin timeline routes, admin only:
 
 A video item stores a YouTube id. A PDF item stores a file id from `POST /admin/files`.
 
+Admin batch and course routes, admin only:
+
+- `GET /admin/batches` returns every batch with its courses, each with teacher name and video count
+- `POST /admin/batches` `{ name, exam, price, mrp, language }`
+- `PATCH /admin/batches/:batchId`
+- `POST /admin/courses` `{ batchId, name, nameAs, teacherId, color }`
+- `PATCH /admin/courses/:courseId`
+
+`price` and `mrp` are whole rupees and `mrp` is not below `price`. `language` is `bilingual`, `assamese`, or `english`. `teacherId` must be a user whose role is teacher. A new price applies to new enrolments only; an existing `total_fee` does not change. A course cannot move to another batch, because that would change who has access. There is no delete. Every write is audit-logged.
+
 Admin grant routes, admin only:
 
 - `POST /admin/access` `{ phone, scopeType, scopeId, until, reason }`
@@ -124,8 +134,8 @@ Admin creates `schedule` rows for a class or doubt session, with syllabus topics
 
 - `GET /me/streak` returns `{ days }`: consecutive India days with at least 5 minutes of unique watch time. Today adds to the count once it qualifies; until then the count stands at yesterday.
 - `GET /mocks/course` and `GET /mocks/general` rows carry `attemptStatus`: `none`, `started`, or `submitted`. A student has one attempt per mock.
-- A student's time ends `minutes` after they press Start, or at `closes_at`, whichever comes first. With no `closes_at` the test ends for everyone at `opens_at` + `minutes`. `POST /mocks/:mockId/start` returns that end as `closesAt`, with `remainingSeconds`. In the mock lists `closesAt` is still the test's own closing time.
-- An attempt still open when its time ends is scored by the server from the answers saved in time. A job runs every minute, and the student's own mock reads trigger it too. `submittedAt` is the moment their time ended. Saves after that are refused.
+- A student's deadline is their own start plus the mock's `minutes`, but never after the mock closes. `POST /mocks/:mockId/start` returns it as `closesAt` and `remainingSeconds`. A mock with no `opens_at` and no `closes_at` can be taken any day.
+- An attempt still open at its deadline is scored by the server from the answers saved by then. A job runs every minute, and the student's own mock reads trigger it too. `submittedAt` is the deadline. Saves after the deadline are refused.
 - `GET /courses/:courseId/videos/:videoId` also returns `courseName`, `courseNameAs` and `pdfId`.
 
 ## Student courses and Home
@@ -137,6 +147,17 @@ Admin creates `schedule` rows for a class or doubt session, with syllabus topics
 - `link` is an `https://` address or a student path. Anything else is returned as null.
 - Student paths are the same on web and phone: `/student`, `/student/batch?courseId=`, `/student/watch?courseId=&videoId=`, `/student/mocks?mock=`, `/student/gk`, `/student/notes?fileId=&title=&pages=`, `/student/you`. The phone also opens `scordemy://batch?courseId=` and so on. Push messages should carry one of these.
 - A link opens a screen only. Access is still checked by the server.
+
+## Admin mocks
+
+Admin mock routes, admin only, every write audit-logged:
+
+- `GET /admin/mocks` and `GET /admin/mocks/:mockId` (questions with the answer key, and how many students started)
+- `PATCH /admin/mocks/:mockId` `{ minutes, negMark, opensAt, closesAt }`
+- `POST /admin/mocks/:mockId/questions` `{ text, options, answerIdx, explanation, difficulty }`
+- `PATCH` and `DELETE /admin/mocks/:mockId/questions/:questionId`
+
+Once a student has started a mock, its settings, answer key, and number of questions are fixed. Wording can still be corrected.
 
 ## Paid students
 

@@ -41,7 +41,12 @@ function setup(options: { closesInMs: number; startedMsAgo?: number; saved?: Rec
       },
     },
   };
-  const service = new MockService(prisma as never, { assertCourse: async () => undefined } as never, { emit: async () => undefined } as never);
+  const service = new MockService(
+    prisma as never,
+    { assertCourse: async () => undefined } as never,
+    { emit: async () => undefined } as never,
+    { write: async () => undefined } as never,
+  );
   return { service, rows };
 }
 

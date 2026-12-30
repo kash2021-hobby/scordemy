@@ -1,0 +1,71 @@
+# One server, one environment. Staging and production each run this file with their own .env.
+# See docs/deploy.md.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scordemy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: scordemy
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scordemy -d scordemy"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ../apps/api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://scordemy:${POSTGRES_PASSWORD}@postgres:5432/scordemy
+      WEB_ORIGIN: https://${WEB_HOST:?Set WEB_HOST in deploy/.env}
+      PORT: "3001"
+      FILE_STORAGE_DIR: .storage
+    volumes:
+      - uploads:/app/.storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_HOST:?Set API_HOST in deploy/.env}
+    restart: unless-stopped
+
+  # Gets and renews the HTTPS certificates by itself.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WEB_HOST: ${WEB_HOST}
+      API_HOST: ${API_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - api
+      - web
+
+volumes:
+  postgres:
+  uploads:
+  caddy:
