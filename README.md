@@ -34,6 +34,12 @@ Copy `.env.example` if `apps/api/.env` is missing. Login codes are meant for Wha
 
 On a physical phone, set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env` to your computer's LAN address. An Android emulator uses `http://10.0.2.2:3001`.
 
+## Checks and servers
+
+Every pull request runs `.github/workflows/checks.yml`. To run the same checks yourself, use `pnpm lint`, `pnpm typecheck` and `pnpm test` inside each app; the phone app has no tests yet.
+
+[docs/deploy.md](docs/deploy.md) covers staging, production and phone builds. [docs/phone-test.md](docs/phone-test.md) is the test to run on a slow Android phone.
+
 ## Dev phones
 
 | Phone | Who |

@@ -100,7 +100,9 @@ export default function TimelinePage() {
     api<Catalog>("/admin/catalog")
       .then((next) => {
         setCatalog(next);
-        const first = next.courses[0]?.id ?? "";
+        // The Courses screen links here with the course to open.
+        const wanted = new URLSearchParams(window.location.search).get("courseId");
+        const first = next.courses.find((course) => course.id === wanted)?.id ?? next.courses[0]?.id ?? "";
         setCourseId(first);
         return load(first);
       })
@@ -161,7 +163,7 @@ export default function TimelinePage() {
           >
             {catalog.courses.map((course) => (
               <option key={course.id} value={course.id}>
-                {course.name}
+                {course.name} · {catalog.batches.find((batch) => batch.id === course.batchId)?.name ?? "Batch"}
               </option>
             ))}
           </select>

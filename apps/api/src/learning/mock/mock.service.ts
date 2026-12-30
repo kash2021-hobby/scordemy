@@ -7,23 +7,27 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Question } from "@prisma/client";
 import type { AuthPayload } from "../../auth/current-user";
 import { AccessService } from "../../access/access.service";
+import { AuditService } from "../../audit/audit.service";
 import { EventsService } from "../../events/events.service";
 import { PrismaService } from "../../prisma/prisma.service";
-import type { AddQuestionDto } from "./mock.dto";
+import type { AddQuestionDto, PatchMockDto, PatchQuestionDto } from "./mock.dto";
 import {
   accuracyOf,
+  attemptDeadline,
   finalSubmission,
   mockClosesAt,
   mockPhase,
   percentileOf,
+  questionError,
   rankOf,
   remainingSeconds,
   reviewOf,
   scoreAttempt,
   weakChaptersOf,
+  windowError,
   wrongQuestionIds,
 } from "./mock.logic";
 
@@ -75,6 +79,7 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly events: EventsService,
+    private readonly audit: AuditService,
   ) {}
 
   onModuleInit() {
@@ -220,6 +225,7 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       await this.events.emit(user.sub, "mock", { mockId, phase: "start" });
     }
     const now = new Date();
+    const deadline = attemptDeadline(mock, attempt.startedAt);
     return {
       mock: {
         id: mock.id,
@@ -236,9 +242,9 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
         difficulty: question.difficulty,
       })),
       answers: answersOf(attempt),
-      closesAt: mockClosesAt(mock).toISOString(),
+      closesAt: deadline.toISOString(),
       serverNow: now.toISOString(),
-      remainingSeconds: remainingSeconds(mock, now),
+      remainingSeconds: Math.max(0, Math.ceil((deadline.getTime() - now.getTime()) / 1000)),
       submitted: false,
     };
   }
@@ -251,8 +257,8 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
     if (attempt.submittedAt) {
       throw this.badRequest("This attempt is already submitted.");
     }
-    if (mockPhase(mock, new Date()) === "closed") {
-      throw this.badRequest("The test has closed.");
+    if (attemptDeadline(mock, attempt.startedAt).getTime() < Date.now()) {
+      throw this.badRequest("Your time is up.");
     }
     await this.persistAnswers(mockId, attempt, answers);
     return { savedAt: new Date().toISOString() };
@@ -267,7 +273,12 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       return this.result(user, attempt.id);
     }
 
-    const { answers: finalAnswers, submittedAt } = finalSubmission(mock, answersOf(attempt), answers, new Date());
+    const { answers: finalAnswers, submittedAt } = finalSubmission(
+      attemptDeadline(mock, attempt.startedAt),
+      answersOf(attempt),
+      answers,
+      new Date(),
+    );
     await this.finalise(attempt, mock, finalAnswers, submittedAt);
     return this.result(user, attempt.id);
   }
@@ -282,8 +293,8 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Score attempts whose test closed before the student submitted (app closed,
-   * phone off, no network). The answers saved before the close are what counts.
+   * Score attempts whose time ran out before the student submitted (app closed,
+   * phone off, no network). The answers saved before the deadline are what counts.
    */
   async settleExpired(scope: { userId?: string; mockId?: string } = {}) {
     const now = new Date();
@@ -291,17 +302,15 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       where: {
         ...scope,
         submittedAt: null,
-        mock: {
-          OR: [{ closesAt: { lt: now } }, { closesAt: null, opensAt: { lt: now } }],
-          questions: { some: { approved: true } },
-        },
+        mock: { questions: { some: { approved: true } } },
       },
       include: { mock: true },
     });
     let settled = 0;
     for (const attempt of open) {
-      if (mockPhase(attempt.mock, now) !== "closed") continue;
-      if (await this.finalise(attempt, attempt.mock, answersOf(attempt), mockClosesAt(attempt.mock), true)) settled += 1;
+      const deadline = attemptDeadline(attempt.mock, attempt.startedAt);
+      if (deadline.getTime() >= now.getTime()) continue;
+      if (await this.finalise(attempt, attempt.mock, answersOf(attempt), deadline, true)) settled += 1;
     }
     return settled;
   }
@@ -416,19 +425,57 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** Admin: one mock with its questions and answer key. */
+  async adminDetail(mockId: string) {
+    const mock = await this.loadMock(mockId);
+    const [questions, attempts, course] = await Promise.all([
+      this.prisma.question.findMany({ where: { mockId }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
+      this.prisma.attempt.count({ where: { mockId } }),
+      mock.courseId ? this.prisma.course.findUnique({ where: { id: mock.courseId }, select: { name: true } }) : null,
+    ]);
+    return {
+      id: mock.id,
+      title: mock.title ?? "Mock test",
+      courseName: course?.name ?? null,
+      ...this.settingsOf(mock),
+      phase: mockPhase(mock, new Date()),
+      attempts,
+      questions: questions.map((question) => this.presentQuestion(question)),
+    };
+  }
+
+  /** Admin sets when the mock can be taken and how it is marked. */
+  async updateMock(actorId: string, mockId: string, body: PatchMockDto) {
+    const mock = await this.loadMock(mockId);
+    await this.assertNotStarted(mockId);
+    const time = (value: string | null | undefined, current: Date | null) =>
+      value === undefined ? current : value ? new Date(value) : null;
+    const next = {
+      minutes: body.minutes ?? mock.minutes,
+      negMark: body.negMark ?? mock.negMark,
+      opensAt: time(body.opensAt, mock.opensAt),
+      closesAt: time(body.closesAt, mock.closesAt),
+    };
+    const problem = windowError(next);
+    if (problem) throw this.badRequest(problem);
+    await this.prisma.mock.update({ where: { id: mockId }, data: next });
+    await this.audit.write(actorId, "mock.update", mockId, this.settingsOf(mock), this.settingsOf(next));
+    return this.adminDetail(mockId);
+  }
+
   /** Admin creates a manual question. Manual questions are approved by definition. */
   async addQuestion(actorId: string, mockId: string, body: AddQuestionDto) {
     await this.loadMock(mockId);
-    const options = body.options;
-    if (body.answerIdx >= options.length) {
-      throw this.badRequest("answerIdx must point inside options.");
-    }
+    const text = body.text.trim();
+    const problem = (text ? null : "Write the question.") ?? questionError(body.options, body.answerIdx);
+    if (problem) throw this.badRequest(problem);
+    await this.assertNotStarted(mockId);
     const max = await this.prisma.question.aggregate({ where: { mockId }, _max: { position: true } });
     const row = await this.prisma.question.create({
       data: {
         mockId,
-        text: body.text.trim(),
-        options,
+        text,
+        options: body.options.map((option) => option.trim()),
         answerIdx: body.answerIdx,
         explanation: body.explanation?.trim() || null,
         difficulty: body.difficulty?.trim() || null,
@@ -436,11 +483,78 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
         approved: true,
       },
     });
-    await this.events.emit(actorId, "mock", { mockId, phase: "question.add", questionId: row.id });
-    return { id: row.id, position: row.position };
+    await this.audit.write(actorId, "question.create", row.id, undefined, this.presentQuestion(row));
+    return this.adminDetail(mockId);
+  }
+
+  /** Wording can be fixed at any time. The answer key is fixed once a student has started. */
+  async updateQuestion(actorId: string, mockId: string, questionId: string, body: PatchQuestionDto) {
+    const current = await this.loadQuestion(mockId, questionId);
+    const text = body.text === undefined ? current.text : body.text.trim();
+    const options = body.options?.map((option) => option.trim()) ?? (current.options as string[]);
+    const answerIdx = body.answerIdx ?? current.answerIdx;
+    const problem = (text ? null : "Write the question.") ?? questionError(options, answerIdx);
+    if (problem) throw this.badRequest(problem);
+    if (answerIdx !== current.answerIdx) await this.assertNotStarted(mockId);
+    const row = await this.prisma.question.update({
+      where: { id: questionId },
+      data: {
+        text,
+        options,
+        answerIdx,
+        explanation: body.explanation === undefined ? undefined : body.explanation?.trim() || null,
+        difficulty: body.difficulty === undefined ? undefined : body.difficulty?.trim() || null,
+      },
+    });
+    await this.audit.write(actorId, "question.update", row.id, this.presentQuestion(current), this.presentQuestion(row));
+    return this.adminDetail(mockId);
+  }
+
+  async removeQuestion(actorId: string, mockId: string, questionId: string) {
+    const current = await this.loadQuestion(mockId, questionId);
+    await this.assertNotStarted(mockId);
+    await this.prisma.question.delete({ where: { id: questionId } });
+    await this.audit.write(actorId, "question.delete", questionId, this.presentQuestion(current));
+    return this.adminDetail(mockId);
   }
 
   // --- internals -----------------------------------------------------------
+
+  /** Scores must stay comparable, so the test cannot change under students who took it. */
+  private async assertNotStarted(mockId: string) {
+    const started = await this.prisma.attempt.count({ where: { mockId } });
+    if (started > 0) {
+      throw this.badRequest("A student has already started this mock. Only the wording can still be fixed.");
+    }
+  }
+
+  private async loadQuestion(mockId: string, questionId: string) {
+    const question = await this.prisma.question.findFirst({ where: { id: questionId, mockId } });
+    if (!question) throw new NotFoundException({ code: "NOT_FOUND", message: "Question not found." });
+    return question;
+  }
+
+  private presentQuestion(question: Question) {
+    return {
+      id: question.id,
+      position: question.position,
+      text: question.text,
+      options: question.options as string[],
+      answerIdx: question.answerIdx,
+      explanation: question.explanation,
+      difficulty: question.difficulty,
+      approved: question.approved,
+    };
+  }
+
+  private settingsOf(mock: { minutes: number; negMark: number; opensAt: Date | null; closesAt: Date | null }) {
+    return {
+      minutes: mock.minutes,
+      negMark: mock.negMark,
+      opensAt: mock.opensAt?.toISOString() ?? null,
+      closesAt: mock.closesAt?.toISOString() ?? null,
+    };
+  }
 
   /** Adds where this student stands on each mock, so the list can offer Start, Resume or Result. */
   private async withAttemptStatus<T extends { id: string }>(userId: string, rows: T[]) {

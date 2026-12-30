@@ -2,16 +2,19 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   accuracyOf,
+  attemptDeadline,
   finalSubmission,
   mockClosesAt,
   mockPhase,
   mmss,
   percentileOf,
+  questionError,
   rankOf,
   remainingSeconds,
   reviewOf,
   scoreAttempt,
   weakChaptersOf,
+  windowError,
   wrongQuestionIds,
 } from "./mock.logic";
 
@@ -112,22 +115,59 @@ describe("weak chapters + review (Handbook 6.6)", () => {
   });
 });
 
-describe("finalSubmission", () => {
-  const mock = { opensAt: new Date("2026-12-19T12:00:00Z"), closesAt: null, minutes: 30 };
+describe("attemptDeadline", () => {
+  const at = (iso: string) => new Date(iso);
 
-  it("uses the sent answers while the test is open", () => {
+  it("ends with the mock when the student starts late", () => {
+    const mock = { opensAt: at("2026-12-19T12:00:00Z"), closesAt: null, minutes: 30 };
+    assert.deepEqual(attemptDeadline(mock, at("2026-12-19T12:10:00Z")), at("2026-12-19T12:30:00Z"));
+  });
+
+  it("gives only the mock's minutes when the mock stays open for days", () => {
+    const mock = { opensAt: at("2026-12-01T00:00:00Z"), closesAt: at("2027-12-31T00:00:00Z"), minutes: 30 };
+    assert.deepEqual(attemptDeadline(mock, at("2026-12-19T12:10:00Z")), at("2026-12-19T12:40:00Z"));
+  });
+
+  it("gives the full minutes when no window is set", () => {
+    const mock = { opensAt: null, closesAt: null, minutes: 30 };
+    assert.deepEqual(attemptDeadline(mock, at("2026-12-19T12:10:00Z")), at("2026-12-19T12:40:00Z"));
+  });
+});
+
+describe("finalSubmission", () => {
+  const deadline = new Date("2026-12-19T12:30:00Z");
+
+  it("uses the sent answers while there is time left", () => {
     const now = new Date("2026-12-19T12:29:00Z");
-    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, now), {
+    assert.deepEqual(finalSubmission(deadline, { q1: 0 }, { q1: 0, q2: 1 }, now), {
       answers: { q1: 0, q2: 1 },
       submittedAt: now,
     });
   });
 
-  it("uses only the saved answers after the clock, dated to the close", () => {
-    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, new Date("2026-12-19T15:00:00Z")), {
+  it("uses only the saved answers after the deadline, dated to it", () => {
+    assert.deepEqual(finalSubmission(deadline, { q1: 0 }, { q1: 0, q2: 1 }, new Date("2026-12-19T15:00:00Z")), {
       answers: { q1: 0 },
-      submittedAt: new Date("2026-12-19T12:30:00Z"),
+      submittedAt: deadline,
     });
+  });
+});
+
+describe("questionError / windowError", () => {
+  it("needs four different options and a marked answer", () => {
+    assert.equal(questionError(["a", "b", "c", "d"], 3), null);
+    assert.equal(questionError(["a", " ", "c", "d"], 0), "Fill in all four options.");
+    assert.equal(questionError(["a", "A ", "c", "d"], 0), "Two options are the same.");
+    assert.equal(questionError(["a", "b", "c", "d"], 4), "Mark the correct option.");
+  });
+
+  it("needs an opening time and room for the full duration", () => {
+    const opensAt = new Date("2026-12-19T12:00:00Z");
+    assert.equal(windowError({ opensAt: null, closesAt: null, minutes: 30 }), null);
+    assert.equal(windowError({ opensAt, closesAt: null, minutes: 30 }), null);
+    assert.equal(windowError({ opensAt, closesAt: new Date("2026-12-19T12:30:00Z"), minutes: 30 }), null);
+    assert.match(windowError({ opensAt, closesAt: new Date("2026-12-19T12:29:00Z"), minutes: 30 }) ?? "", /full duration/);
+    assert.match(windowError({ opensAt: null, closesAt: opensAt, minutes: 30 }) ?? "", /opening time/);
   });
 });
 
