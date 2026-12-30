@@ -1,7 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { Plan, Role } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { addDays, kolkataDay, kolkataDayStart, kolkataWeekStart, newPaidThisWeek } from "./dashboard.logic";
+import {
+  addDays,
+  isBelowThreshold,
+  kolkataDay,
+  kolkataDayStart,
+  kolkataWeekStart,
+  latestAttempts,
+  newPaidThisWeek,
+  scorePercent,
+} from "./dashboard.logic";
 
 @Injectable()
 export class DashboardService {
@@ -23,7 +32,7 @@ export class DashboardService {
     const activityStart = addDays(todayStart, -13);
     const weekAhead = addDays(now, 7);
 
-    const [todayRows, yesterdayRows, payments, enrolments, paidStudents, overdue, expiring, sessions, logins] =
+    const [todayRows, yesterdayRows, payments, enrolments, paidStudents, overdue, expiring, sessions, logins, attempts] =
       await Promise.all([
         this.prisma.payment.findMany({ where: { at: { gte: todayStart, lt: tomorrow } }, select: { amount: true } }),
         this.prisma.payment.findMany({ where: { at: { gte: yesterday, lt: todayStart } }, select: { amount: true } }),
@@ -50,7 +59,41 @@ export class DashboardService {
           where: { at: { gte: activityStart, lt: tomorrow } },
           select: { userId: true, at: true },
         }),
+        this.prisma.attempt.findMany({
+          where: {
+            submittedAt: { not: null },
+            mock: { passMark: { not: null } },
+            user: { role: Role.student, plan: Plan.paid },
+          },
+          include: {
+            user: { select: { id: true, name: true } },
+            mock: {
+              select: {
+                id: true,
+                passMark: true,
+                questions: { where: { approved: true }, select: { id: true } },
+              },
+            },
+          },
+        }),
       ]);
+
+    const latest = latestAttempts(
+      attempts
+        .filter((row) => row.submittedAt)
+        .map((row) => ({
+          ...row,
+          submittedAt: row.submittedAt as Date,
+        })),
+    );
+    const below = latest
+      .filter((row) => isBelowThreshold(row.score ?? 0, row.mock.questions.length, row.mock.passMark))
+      .sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
+    const mockTitles = await this.prisma.timelineItem.findMany({
+      where: { type: "mock", refId: { in: below.map((row) => row.mockId) } },
+      select: { refId: true, title: true },
+    });
+    const titleByMock = new Map(mockTitles.map((row) => [row.refId, row.title]));
 
     const firstPaid = new Map<string, Date>();
     const paidByKey = new Map<string, number>();
@@ -82,6 +125,7 @@ export class DashboardService {
       newPaidThisWeek: newPaidThisWeek([...firstPaid.values()], weekStart, weekEnd),
       paidStudents,
       outstanding,
+      belowThresholdMocks: below.length,
       activity,
       attention: [
         ...overdue.map((row) => ({
@@ -96,6 +140,16 @@ export class DashboardService {
           detail: `${row.user.name ?? "Student"} · till ${row.until.toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })}`,
           href: "/admin/access",
         })),
+        ...below.slice(0, 8).map((row) => {
+          const percent = scorePercent(row.score ?? 0, row.mock.questions.length);
+          const shown = percent == null ? "—" : `${Math.round(percent)}%`;
+          return {
+            kind: "mock" as const,
+            title: "Below-threshold mock",
+            detail: `${row.user.name ?? "Student"} · ${titleByMock.get(row.mockId) ?? "Mock"} · ${shown} (pass ${row.mock.passMark}%)`,
+            href: `/admin/students/${row.user.id}`,
+          };
+        }),
         ...sessions.map((row) => ({
           kind: "session" as const,
           title: row.type === "session" ? "Doubt session" : "Class",

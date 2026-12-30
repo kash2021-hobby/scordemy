@@ -4,7 +4,7 @@ import { EventsService } from "../../events/events.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { lockedVideoIds, type GateItem } from "../../timeline/timeline.logic";
 import { ReportWatchDto } from "./watch.dto";
-import { applyIntervals, type Span } from "./watch.logic";
+import { applyIntervals, watchStreakDays, type Span } from "./watch.logic";
 
 /**
  * S05 · Watch-interval progress (learning track).
@@ -36,8 +36,10 @@ export class WatchService {
     return {
       ...progress,
       n: video.n,
+      courseName: video.course.name,
       title: video.title,
       youtubeId: video.youtubeId,
+      pdfId: video.pdfId,
       chapters,
     };
   }
@@ -94,6 +96,16 @@ export class WatchService {
     return this.snapshot(videoId, state, video.durationS);
   }
 
+  /** Day streak for the home chip. Looks back one year. */
+  async streak(user: AuthPayload) {
+    const now = new Date();
+    const ticks = await this.prisma.watchInterval.findMany({
+      where: { userId: user.sub, at: { gte: new Date(now.getTime() - 366 * 24 * 60 * 60 * 1000) } },
+      select: { at: true, videoId: true, startS: true, endS: true },
+    });
+    return { days: watchStreakDays(ticks, now) };
+  }
+
   /** The resume snapshot the player asks for when it opens. */
   async resume(user: AuthPayload, courseId: string, videoId: string) {
     const video = await this.loadVideo(courseId, videoId);
@@ -109,7 +121,7 @@ export class WatchService {
   private async loadVideo(courseId: string, videoId: string) {
     const video = await this.prisma.video.findFirst({
       where: { id: videoId, courseId },
-      select: { id: true, n: true, title: true, youtubeId: true, durationS: true },
+      select: { id: true, n: true, title: true, youtubeId: true, durationS: true, pdfId: true, course: { select: { name: true } } },
     });
     if (!video) {
       throw new NotFoundException({ code: "NOT_FOUND", message: "Video not found in this course." });

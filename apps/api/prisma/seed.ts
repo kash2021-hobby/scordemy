@@ -337,6 +337,10 @@ async function main() {
     "Force = mass × acceleration. Convert to kg and m/s² before substituting.",
     "Every action has an equal and opposite reaction.",
   ]);
+  await prisma.video.update({
+    where: { id: sampleIds.videoId },
+    data: { pdfId: sampleIds.notesFileId },
+  });
   await writeSeedPdf(sampleIds.gkFileId, "Assam Cabinet approves Orunodoi 3.0 expansion", [
     "Today's current affairs notes for the batch.",
     "Read the scheme name, the date, and the department before the mock.",

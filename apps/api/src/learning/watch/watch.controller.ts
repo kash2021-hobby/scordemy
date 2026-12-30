@@ -8,6 +8,20 @@ import { WatchService } from "./watch.service";
 
 @ApiTags("watch")
 @ApiBearerAuth()
+@Controller("me/streak")
+@UseGuards(JwtAuthGuard)
+export class StreakController {
+  constructor(private readonly watch: WatchService) {}
+
+  /** Consecutive days with at least five minutes of watch time. */
+  @Get()
+  streak(@CurrentUser() user: AuthPayload) {
+    return this.watch.streak(user);
+  }
+}
+
+@ApiTags("watch")
+@ApiBearerAuth()
 @Controller("courses")
 @UseGuards(JwtAuthGuard, CourseAccessGuard)
 export class WatchController {

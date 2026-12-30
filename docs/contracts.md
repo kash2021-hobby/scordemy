@@ -64,6 +64,7 @@ The table is partitioned by month. Inserts land in the current partition or `eve
 
 - `POST /auth/otp/send` and `POST /auth/otp/verify` take `{ phone, deviceFingerprint }` and verify also takes `otp`.
 - Access token lives 15 minutes. Refresh token lives 30 days.
+- Clients renew on a 401 through `POST /auth/refresh` and retry once. Each refresh token works once. A failed renewal signs the user out; a network error does not.
 - A new student login revokes older refresh tokens. Staff keep their other sessions.
 - Unknown numbers become free students. A number that is not already staff can never become staff.
 - In development the API logs the OTP. There is no fixed code.
@@ -119,21 +120,28 @@ Admin creates `schedule` rows for a class or doubt session, with syllabus topics
 - A doubt session also writes a `sessions` row for that course and start time.
 - Push to the teacher and students waits on the notification service. Phase 1 stores the rows only.
 
+## Student streak and mock status
+
+- `GET /me/streak` returns `{ days }`: consecutive India days with at least 5 minutes of unique watch time. Today adds to the count once it qualifies; until then the count stands at yesterday.
+- `GET /mocks/course` and `GET /mocks/general` rows carry `attemptStatus`: `none`, `started`, or `submitted`. A student has one attempt per mock.
+- An attempt still open when its mock closes is scored by the server from the answers saved before the close. A job runs every minute, and the student's own mock reads trigger it too. `submittedAt` is the close time. Saves after the close are refused.
+- `GET /courses/:courseId/videos/:videoId` also returns `courseName` and `pdfId`.
+
 ## Paid students
 
 Admin reads paid students. These fields come from grants, payments, and logins.
 
-- `GET /admin/students` lists `plan=paid` students. Optional `q`, `batchId`, `status` (`outstanding`, `cleared`, `expiring`), `page`, and `pageSize`.
-- `GET /admin/students/:studentId` returns identity, plan, payments, outstanding, instalments, counselor, access days left, last login, and login days in the last 30. A free student is not found on this route.
+- `GET /admin/students` lists `plan=paid` students. Optional `q`, `batchId`, `status` (`outstanding`, `cleared`, `expiring`), `page`, and `pageSize`. Each row also includes course completion percent and the latest submitted mock.
+- `GET /admin/students/:studentId` returns identity, plan, payments, outstanding, instalments, counselor, access days left, last login, login days in the last 30, average session, course completion, and mock results. A free student is not found on this route.
 - Outstanding is total fee minus recorded payments.
 - Login frequency is distinct India login days in the last 30.
-- Average session waits on watch-interval tracking. Notification response waits on the notification service.
+- Average session is the mean unique watch seconds per session. Watch-interval posts closer than 30 minutes belong to the same session. Null when the student has no watch intervals. Notification response waits on the notification service.
 
 ## Dashboard
 
 Admin reads money fields from payments.
 
-- `GET /admin/dashboard` returns collected today, new paid this week, paid-student count, and outstanding.
+- `GET /admin/dashboard` returns collected today, new paid this week, paid-student count, outstanding, and below-threshold mocks.
 - Collected today uses the Asia/Kolkata calendar day.
 - New paid this week counts students whose first payment falls in the current India week, Monday to Sunday.
-- Hot leads wait on counselor assignment. Open doubts wait on the doubt loop. Below-threshold mocks wait on the mock engine.
+- A below-threshold mock is a paid student's latest submitted attempt whose score percent is under that mock's `pass_mark`. A mock with `pass_mark` null is not counted. Hot leads wait on counselor assignment. Open doubts wait on the doubt loop.

@@ -1,6 +1,8 @@
 "use client";
 
+import { Icon } from "./icons";
 import { api } from "../lib/api";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 type Chapter = { n: number; title: string; startS: number };
@@ -8,12 +10,14 @@ type Chapter = { n: number; title: string; startS: number };
 type PlayPayload = {
   videoId: string;
   n: number;
+  courseName: string;
   title: string;
   youtubeId: string;
   durationS: number;
   lastPosS: number;
   uniqueSeconds: number;
   progressPct: number;
+  pdfId: string | null;
   chapters: Chapter[];
 };
 
@@ -74,6 +78,11 @@ export function YoutubePlayer({
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,90 +179,164 @@ export function YoutubePlayer({
     setNow(s);
   }
 
+  if (!mounted) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>Loading player…</p>;
   if (error) return <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p>;
   if (!meta) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>Loading player…</p>;
 
   const pct = duration > 0 ? Math.min(100, (now / duration) * 100) : 0;
 
+  const activeChapter = meta.chapters.reduce((found, chapter, index) => (chapter.startS <= now ? index : found), -1);
+
+  const notesHref = meta.pdfId
+    ? `/student/notes?${new URLSearchParams({ fileId: meta.pdfId, title: `${meta.title} — notes`, from: "batch" }).toString()}`
+    : null;
+
   return (
     <div>
-      <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", background: "#0d1b2a", aspectRatio: "16 / 9" }}>
-        <div ref={host} style={{ position: "absolute", inset: 0 }} />
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            padding: "10px 12px 12px",
-            background: "linear-gradient(transparent, rgba(0,0,0,.72))",
-            color: "#fff",
-          }}
-        >
-          <input
-            type="range"
-            min={0}
-            max={Math.max(1, Math.floor(duration))}
-            value={Math.floor(now)}
-            onChange={(e) => seek(Number(e.target.value))}
-            style={{ width: "100%" }}
-          />
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
-            <button
-              type="button"
-              onClick={toggle}
-              style={{
-                height: 32,
-                padding: "0 12px",
-                border: 0,
-                borderRadius: 10,
-                background: "#1b60d8",
-                color: "#fff",
-                fontWeight: 800,
-                fontSize: 12.5,
-              }}
-            >
-              {playing ? "Pause" : "Play"}
-            </button>
-            <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 12.5 }}>
-              {mmss(now)} / {mmss(duration)}
+      <div style={{ background: "#08111C", borderRadius: 16, overflow: "hidden", color: "#fff" }}>
+        <div style={{ position: "relative", background: "#0d1b2a", aspectRatio: "16 / 9" }}>
+          <div ref={host} style={{ position: "absolute", inset: 0 }} />
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              padding: "10px 12px 12px",
+              background: "linear-gradient(transparent, rgba(0,0,0,.72))",
+              color: "#fff",
+            }}
+          >
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, Math.floor(duration))}
+              value={Math.floor(now)}
+              onChange={(e) => seek(Number(e.target.value))}
+              style={{ width: "100%" }}
+            />
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={toggle}
+                style={{
+                  height: 32,
+                  padding: "0 12px",
+                  border: 0,
+                  borderRadius: 10,
+                  background: "#1b60d8",
+                  color: "#fff",
+                  fontWeight: 800,
+                  fontSize: 12.5,
+                }}
+              >
+                {playing ? "Pause" : "Play"}
+              </button>
+              <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 12.5 }}>
+                {mmss(now)} / {mmss(duration)}
+              </span>
+              <span style={{ marginLeft: "auto", fontSize: 12, opacity: 0.8 }}>{Math.round(pct)}%</span>
+            </div>
+          </div>
+        </div>
+        <div style={{ padding: "12px 16px 14px" }}>
+          <div style={{ fontSize: 12, color: "#8FA9C6", fontWeight: 700 }}>
+            {meta.courseName} · Video {meta.n}
+          </div>
+          <h1 style={{ margin: "2px 0 0", fontSize: 20, fontWeight: 800 }}>{meta.title}</h1>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            <span style={{ height: 24, padding: "0 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", color: "#CFE0F2", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>
+              <Icon name="clock" size={12} color="#CFE0F2" />
+              <span style={{ marginLeft: 4 }}>{Math.max(1, Math.round(meta.durationS / 60))} min</span>
             </span>
-            <span style={{ marginLeft: "auto", fontSize: 12, opacity: 0.8 }}>{Math.round(pct)}%</span>
+            <span style={{ height: 24, padding: "0 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", color: "#CFE0F2", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>
+              {meta.chapters.length} {meta.chapters.length === 1 ? "chapter" : "chapters"}
+            </span>
+            {notesHref ? (
+              <Link
+                href={notesHref}
+                style={{
+                  height: 24,
+                  padding: "0 8px",
+                  borderRadius: 999,
+                  background: "rgba(233,160,32,.2)",
+                  color: "#FFD79A",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <Icon name="file" size={12} color="#FFD79A" /> Notes
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>
-      <h1 className="stu-h" style={{ marginTop: 16 }}>
-        {meta.title}
-      </h1>
       {meta.chapters.length > 0 ? (
-        <div>
+        <div style={{ marginTop: 16 }}>
           <div className="stu-sec">
             <h3>Chapters</h3>
+            <span style={{ marginLeft: "auto", fontSize: 12, color: "#5b6b7e" }}>Jump anywhere</span>
           </div>
-          {meta.chapters.map((chapter) => (
-            <button
-              key={chapter.n}
-              type="button"
-              className="stu-card"
-              onClick={() => seek(chapter.startS)}
-              style={{
-                display: "flex",
-                width: "100%",
-                padding: 12,
-                marginBottom: 8,
-                textAlign: "left",
-                gap: 10,
-                alignItems: "center",
-                border: 0,
-              }}
-            >
-              <span style={{ fontFamily: "var(--mono)", fontSize: 12, fontWeight: 700, color: "#1b60d8", width: 44 }}>
-                {mmss(chapter.startS)}
-              </span>
-              <span style={{ fontSize: 14, fontWeight: 700 }}>{chapter.title}</span>
-            </button>
-          ))}
+          <div className="stu-card" style={{ overflow: "hidden" }}>
+            {meta.chapters.map((chapter, index) => (
+              <button
+                key={chapter.n}
+                type="button"
+                onClick={() => seek(chapter.startS)}
+                style={{
+                  display: "flex",
+                  width: "100%",
+                  padding: "12px 14px",
+                  textAlign: "left",
+                  gap: 10,
+                  alignItems: "center",
+                  border: 0,
+                  borderTop: index ? "1px solid #ebf3f9" : 0,
+                  background: index === activeChapter ? "#f1f7fe" : "#fff",
+                }}
+              >
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 7,
+                    background: index === activeChapter ? "#1b60d8" : "#ebf3f9",
+                    color: index === activeChapter ? "#fff" : "#5b6b7e",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: 11,
+                    fontWeight: 800,
+                  }}
+                >
+                  {index + 1}
+                </span>
+                <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: index === activeChapter ? "#1b60d8" : "#0d1b2a" }}>
+                  {chapter.title}
+                </span>
+                <span style={{ fontFamily: "var(--mono)", fontSize: 12, fontWeight: 700, color: "#5b6b7e" }}>
+                  {mmss(chapter.startS)}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
+      ) : null}
+      {notesHref ? (
+        <Link
+          href={notesHref}
+          className="stu-card"
+          style={{ display: "flex", alignItems: "center", gap: 10, padding: 14, marginTop: 10 }}
+        >
+          <Icon name="down" size={16} color="#1b60d8" />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>Chapter notes · PDF</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e" }}>Your number is printed on each page</div>
+          </div>
+          <span style={{ color: "#1b60d8", fontWeight: 800, fontSize: 12.5 }}>Open</span>
+        </Link>
       ) : null}
     </div>
   );

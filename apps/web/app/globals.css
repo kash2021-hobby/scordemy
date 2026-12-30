@@ -124,7 +124,7 @@ a { color: inherit; text-decoration: none; }
 }
 .stu-hero .bloom.b1 { width: 220px; height: 220px; right: -50px; top: -80px; }
 .stu-hero .bloom.b2 { width: 130px; height: 130px; right: 70px; top: -20px; }
-.stu-chip {
+.chip.stu-chip {
   height: 30px;
   padding: 0 12px 0 8px;
   font-size: 12.5px;
@@ -134,6 +134,24 @@ a { color: inherit; text-decoration: none; }
   height: 58px;
 }
 .stu-ring i { width: 44px; height: 44px; font-size: 12px; }
+.stu-gk-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  background: linear-gradient(120deg, #1b60d8, #3d82ec 55%, #4e9bf0);
+  color: #fff;
+}
+.stu-gk-book {
+  width: 54px;
+  height: 68px;
+  border-radius: 4px 10px 10px 4px;
+  background: linear-gradient(90deg, #1466b8 0 8px, #7eb6f5 8px);
+  box-shadow: 4px 4px 0 rgba(255, 255, 255, 0.12);
+  flex: none;
+}
 .stu-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .stu-pills button {
   height: 32px;
@@ -287,12 +305,14 @@ html.lang-as body, html[lang="as"] body {
 .adm-h h4 { margin: 0; font-size: 22px; color: #0d1b2a; font-weight: 800; letter-spacing: -0.02em; }
 .adm-h .sub { font-size: 13px; color: #5b6b7e; margin-top: 3px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpis.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi { background: #fff; border: 1px solid #dce8f2; border-radius: 16px; padding: 16px 18px; box-shadow: 0 8px 22px rgba(23, 86, 160, 0.06); }
 .kpi .lb { font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #5b6b7e; font-weight: 800; }
 .kpi b { display: block; font-size: 26px; color: #0d1b2a; letter-spacing: -0.02em; margin: 6px 0 4px; font-weight: 800; }
 .kpi .dl { font-size: 12.5px; font-weight: 700; color: #0f7f4b; }
 .kpi .dl.amber { color: #7a4a00; }
-.panel { background: #fff; border: 1px solid #dce8f2; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 22px rgba(23, 86, 160, 0.05); }
+.panel { background: #fff; border: 1px solid #dce8f2; border-radius: 16px; overflow: auto; box-shadow: 0 8px 22px rgba(23, 86, 160, 0.05); }
+.panel > p, .panel-body { padding: 14px 16px; }
 .panel h5 {
   margin: 0;
   padding: 12px 16px;
@@ -363,6 +383,10 @@ html.lang-as body, html[lang="as"] body {
   font-family: var(--mono), ui-monospace, monospace;
 }
 .export-btn {
+  display: inline-flex;
+  align-items: center;
+  letter-spacing: 0;
+  text-transform: none;
   height: 36px;
   padding: 0 12px;
   border-radius: 9px;

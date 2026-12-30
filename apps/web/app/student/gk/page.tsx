@@ -39,6 +39,9 @@ export default function StudentGkPage() {
   }, [gk]);
 
   // Group by month, newest month first; days inside are already newest first.
+  const pages = gk.reduce((sum, chapter) => sum + chapter.pages, 0);
+  const readCount = gk.filter((chapter) => chapter.read).length;
+
   const byMonth = useMemo(() => {
     const groups = new Map<string, GkChapter[]>();
     for (const chapter of visible) {
@@ -75,6 +78,18 @@ export default function StudentGkPage() {
   return (
     <>
       <h1 className="stu-h">GK & CA</h1>
+      <div className="stu-gk-hero">
+        <div className="stu-gk-book" />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>The Scordemy CA Book</div>
+          <div style={{ fontSize: 13, color: "rgba(255,255,255,.82)", marginTop: 4 }}>
+            {gk.length} {gk.length === 1 ? "chapter" : "chapters"} · {pages} pages · a new chapter every morning
+          </div>
+          <div className="bar" style={{ marginTop: 10, height: 4, background: "rgba(255,255,255,.22)" }}>
+            <i style={{ width: `${gk.length ? Math.round((readCount / gk.length) * 100) : 0}%`, background: "#e9a020" }} />
+          </div>
+        </div>
+      </div>
       <div className="stu-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
         <div style={{ display: "flex", gap: 8 }}>
           <input

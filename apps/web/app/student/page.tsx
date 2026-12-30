@@ -27,6 +27,7 @@ export default function StudentHomePage() {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [gk, setGk] = useState<GkChapter[]>([]);
+  const [streak, setStreak] = useState(0);
 
   useEffect(() => {
     setGreeting(greetingNow());
@@ -38,6 +39,8 @@ export default function StudentHomePage() {
     if (cachedBilling) setBilling(cachedBilling);
     const cachedGk = peekApi<GkChapter[]>("/gk");
     if (cachedGk) setGk(cachedGk);
+    const cachedStreak = peekApi<{ days: number }>("/me/streak");
+    if (cachedStreak) setStreak(cachedStreak.days);
 
     api<Me>("/me")
       .then((user) => {
@@ -53,6 +56,9 @@ export default function StudentHomePage() {
       .catch(() => undefined);
     api<GkChapter[]>("/gk")
       .then(setGk)
+      .catch(() => undefined);
+    api<{ days: number }>("/me/streak")
+      .then((row) => setStreak(row.days))
       .catch(() => undefined);
     api<Timeline>(`/courses/${sampleIds.courseId}/timeline`)
       .then(setTimeline)
@@ -76,9 +82,17 @@ export default function StudentHomePage() {
             <div style={{ fontSize: 14, color: "#5b6b7e", fontWeight: 600 }}>
               {greeting}, {me ? firstName(me.name) : "…"}
             </div>
-            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>{t("continueBatch")}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>
+              {streak > 0 ? t("keepStreak") : t("continueBatch")}
+            </div>
           </div>
           <div style={{ display: "flex", gap: 7, marginBottom: 16, flexWrap: "wrap" }}>
+            {streak > 0 ? (
+              <span className="chip g stu-chip">
+                <Icon name="flame" size={12} color="#0f7f4b" stroke={2.4} /> {streak}
+                {t("dayStreak")}
+              </span>
+            ) : null}
             {timeline ? (
               <span className="chip b stu-chip">
                 <Icon name="layers" size={12} color="#1b60d8" /> {timeline.course.batchName}

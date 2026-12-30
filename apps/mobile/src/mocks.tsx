@@ -1,10 +1,12 @@
 import { colors } from "./tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "./api";
 import { Icon } from "./icons";
 import { PullRefresh, usePullRefresh } from "./refresh";
+import { useSecureScreen } from "./secure-screen";
 import { Text } from "./type";
 
 type MockListItem = {
@@ -15,6 +17,7 @@ type MockListItem = {
   negMark: number;
   questionCount: number;
   phase: "not-open" | "open" | "closed";
+  attemptStatus: "none" | "started" | "submitted";
 };
 
 type MockQuestion = {
@@ -37,6 +40,7 @@ type MockStart = {
 type MockResult = {
   attempt: {
     id: string;
+    mockTitle?: string;
     submittedAt: string | null;
     correct: number;
     wrong: number;
@@ -46,6 +50,8 @@ type MockResult = {
     accuracy: number | null;
     attemptsCount: number;
     negMark: number;
+    questionCount?: number;
+    skipped?: number;
     weakChapters?: string[];
     review?: Array<{
       questionId: string;
@@ -67,12 +73,20 @@ function isStart(value: MockStart | MockResult): value is MockStart {
   return "questions" in value && Array.isArray(value.questions);
 }
 
-export function StudentMocks({ token }: { token: string }) {
+export function StudentMocks({
+  token,
+  onTestChange,
+}: {
+  token: string;
+  /** True while a test is running, so the shell can hide the tab bar. */
+  onTestChange: (running: boolean) => void;
+}) {
   const insets = useSafeAreaInsets();
   const [course, setCourse] = useState<MockListItem[]>([]);
   const [general, setGeneral] = useState<MockListItem[]>([]);
   const [active, setActive] = useState<MockStart | null>(null);
   const [preview, setPreview] = useState<MockResult | null>(null);
+  const [intro, setIntro] = useState<MockListItem | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,6 +108,28 @@ export function StudentMocks({ token }: { token: string }) {
   }, [load]);
   const { refreshing, onRefresh } = usePullRefresh(load);
 
+  // Phone back returns to the mock list before it leaves the Mocks tab.
+  const inside = Boolean(active || preview || intro);
+  useEffect(() => {
+    if (!inside) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setActive(null);
+      setPreview(null);
+      setIntro(null);
+      setError(null);
+      void load();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inside, load]);
+
+  /** A new test opens its instructions first. A started or finished one opens directly. */
+  function openMock(item: MockListItem) {
+    setError(null);
+    if (item.attemptStatus === "none") setIntro(item);
+    else void startTest(item);
+  }
+
   async function startTest(item: MockListItem) {
     setOpeningId(item.id);
     setError(null);
@@ -101,6 +137,7 @@ export function StudentMocks({ token }: { token: string }) {
       const started = await api<MockStart | MockResult>(`/mocks/${item.id}/start`, { method: "POST", body: "{}" }, token);
       if (isStart(started)) setActive(started);
       else setPreview(started);
+      setIntro(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open the test");
     } finally {
@@ -113,10 +150,26 @@ export function StudentMocks({ token }: { token: string }) {
       <TestRunner
         token={token}
         start={active}
+        onTestChange={onTestChange}
         onExit={(submitted) => {
           setActive(null);
           if (submitted) void load();
         }}
+      />
+    );
+  }
+
+  if (intro) {
+    return (
+      <MockIntro
+        item={intro}
+        busy={openingId === intro.id}
+        error={error}
+        onBack={() => {
+          setIntro(null);
+          setError(null);
+        }}
+        onStart={() => void startTest(intro)}
       />
     );
   }
@@ -141,13 +194,13 @@ export function StudentMocks({ token }: { token: string }) {
       <Text style={styles.section}>Course mocks</Text>
       {course.length === 0 ? <Text style={styles.empty}>No course mocks yet.</Text> : null}
       {course.map((item) => (
-        <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => void startTest(item)} />
+        <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => openMock(item)} />
       ))}
       {general.length > 0 ? (
         <>
           <Text style={styles.section}>Weekly general test</Text>
           {general.map((item) => (
-            <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => void startTest(item)} />
+            <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => openMock(item)} />
           ))}
         </>
       ) : null}
@@ -155,9 +208,75 @@ export function StudentMocks({ token }: { token: string }) {
   );
 }
 
+/** Handoff "Instructions" step: what the test is, before the timer matters. */
+function MockIntro({
+  item,
+  busy,
+  error,
+  onBack,
+  onStart,
+}: {
+  item: MockListItem;
+  busy: boolean;
+  error: string | null;
+  onBack: () => void;
+  onStart: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const facts: Array<[string, string]> = [
+    [String(item.questionCount), "Questions"],
+    [`${item.minutes} min`, "Duration"],
+    [item.negMark ? `−${item.negMark}` : "0", "Per wrong"],
+  ];
+  const rules = [
+    "The timer runs on the server. Leaving the app does not pause it.",
+    `+1 for a correct answer, ${item.negMark ? `−${item.negMark}` : "0"} for a wrong one, 0 if you skip.`,
+    'Use "Mark for review" to come back to a question later.',
+    "You get one attempt. The test is submitted automatically when time runs out.",
+  ];
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
+      <View style={styles.introHead}>
+        <Pressable accessibilityLabel="Back to mocks" onPress={onBack} style={styles.introBack}>
+          <Icon name="chevL" size={18} />
+        </Pressable>
+        <Text style={styles.introTitle}>{item.title}</Text>
+      </View>
+      <View style={styles.cardCol}>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {facts.map(([value, label]) => (
+            <View key={label} style={styles.fact}>
+              <Text style={styles.factValue}>{value}</Text>
+              <Text style={styles.meta}>{label}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={styles.section}>Instructions</Text>
+        {rules.map((rule, index) => (
+          <View key={rule} style={{ flexDirection: "row", gap: 8 }}>
+            <Text style={styles.rule}>{index + 1}.</Text>
+            <Text style={[styles.rule, { flex: 1 }]}>{rule}</Text>
+          </View>
+        ))}
+      </View>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable disabled={busy} onPress={onStart} style={[styles.introStart, busy ? { opacity: 0.6 } : null]}>
+        <Text style={[styles.navText, { fontSize: 15 }]}>{busy ? "Opening…" : "Start test"}</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+function openLabel(item: MockListItem) {
+  if (item.attemptStatus === "submitted") return "Result";
+  if (item.phase === "not-open") return "Locked";
+  if (item.phase === "closed") return "Closed";
+  return item.attemptStatus === "started" ? "Resume" : "Start";
+}
+
 function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boolean; onOpen: () => void }) {
   const tone = PHASE[item.phase];
-  const canOpen = item.phase === "open" && item.questionCount > 0;
+  const canOpen = item.attemptStatus === "submitted" || (item.phase === "open" && item.questionCount > 0);
   return (
     <View style={styles.card}>
       <View style={styles.iconWrap}>
@@ -176,7 +295,7 @@ function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boo
         style={[styles.startBtn, { backgroundColor: canOpen ? colors.blue : colors.line }]}
       >
         <Text style={[styles.startText, { color: canOpen ? colors.white : colors.mut2 }]}>
-          {item.phase === "not-open" ? "Locked" : item.phase === "closed" ? "Done" : "Start"}
+          {openLabel(item)}
         </Text>
       </Pressable>
     </View>
@@ -186,29 +305,47 @@ function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boo
 function TestRunner({
   token,
   start,
+  onTestChange,
   onExit,
 }: {
   token: string;
   start: MockStart;
+  onTestChange: (running: boolean) => void;
   onExit: (submitted: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [answers, setAnswers] = useState<Record<string, number | null>>(start.answers);
+  const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [current, setCurrent] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(start.remainingSeconds);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MockResult | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useSecureScreen();
 
+  // The timer callback outlives the render it was made in, so it reads answers from here.
+  const latest = useRef(answers);
+  latest.current = answers;
+  const autoSubmitted = useRef(false);
+
+  const running = result === null;
   useEffect(() => {
-    const closeAt = new Date(start.closesAt).getTime();
+    onTestChange(running);
+    return () => onTestChange(false);
+  }, [running, onTestChange]);
+
+  // Count down the seconds the server gave us. The phone clock can be wrong, so
+  // it is only used to measure time passing, never compared with closesAt.
+  useEffect(() => {
+    const deadline = Date.now() + start.remainingSeconds * 1000;
     const tick = () => {
-      const remaining = Math.max(0, Math.ceil((closeAt - Date.now()) / 1000));
-      setSecondsLeft((prev) => {
-        if (remaining <= 0 && prev !== 0) void submitFinal();
-        return remaining;
-      });
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining === 0 && !autoSubmitted.current) {
+        autoSubmitted.current = true;
+        void submitFinal();
+      }
     };
     tick();
     const id = setInterval(tick, 1000);
@@ -235,7 +372,7 @@ function TestRunner({
     try {
       const res = await api<MockResult>(
         `/mocks/${start.mock.id}/attempts/${start.attemptId}/submit`,
-        { method: "POST", body: JSON.stringify({ answers }) },
+        { method: "POST", body: JSON.stringify({ answers: latest.current }) },
         token,
       );
       setResult(res);
@@ -253,6 +390,7 @@ function TestRunner({
   const q = start.questions[current];
   const total = start.questions.length;
   const answered = Object.values(answers).filter((value) => value !== null && value !== undefined).length;
+  const markedCount = Object.values(marked).filter(Boolean).length;
 
   function mmss(s: number) {
     const m = Math.floor(s / 60);
@@ -267,22 +405,28 @@ function TestRunner({
     >
       <View style={styles.runnerHead}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heading}>{start.mock.title}</Text>
-          <Text style={styles.meta}>
-            {answered}/{total} answered · negative marking {start.mock.negMark}
+          <Text style={styles.meta}>Mock test · {start.mock.title}</Text>
+          <Text style={styles.heading}>
+            Question {current + 1} of {total}
           </Text>
         </View>
         <View style={[styles.timer, secondsLeft <= 60 ? styles.timerHot : null]}>
-          <Text style={[styles.timerText, secondsLeft <= 60 ? { color: colors.red } : null]}>{mmss(secondsLeft)}</Text>
+          <Text style={[styles.timerText, secondsLeft <= 60 ? { color: colors.white } : null]}>{mmss(secondsLeft)}</Text>
         </View>
+      </View>
+      <View style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${total ? ((current + 1) / total) * 100 : 0}%` }]} />
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {q ? (
         <View style={styles.cardCol}>
-          <Text style={styles.qKicker}>
-            Question {current + 1} of {total}
-            {q.difficulty ? ` · ${q.difficulty}` : ""}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={styles.markChip}>
+              +1 · −{start.mock.negMark}
+            </Text>
+            <View style={{ flex: 1 }} />
+            {q.difficulty ? <Text style={styles.meta}>{q.difficulty}</Text> : null}
+          </View>
           <Text style={styles.qText}>{q.text}</Text>
           {q.options.map((option, idx) => {
             const on = answers[q.id] === idx;
@@ -301,53 +445,126 @@ function TestRunner({
           })}
         </View>
       ) : null}
+      <View style={styles.paletteHead}>
+        <Text style={styles.section}>Question palette</Text>
+        <Text style={styles.meta}>
+          {answered} answered · {markedCount} marked
+        </Text>
+      </View>
+      <View style={styles.palette}>
+        {start.questions.map((item, index) => {
+          const isCurrent = index === current;
+          const isMarked = Boolean(marked[item.id]);
+          const isAnswered = answers[item.id] !== null && answers[item.id] !== undefined;
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => setCurrent(index)}
+              style={[
+                styles.paletteCell,
+                isCurrent ? styles.paletteCurrent : isMarked ? styles.paletteMarked : isAnswered ? styles.paletteAnswered : null,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.paletteText,
+                  isCurrent ? { color: colors.white } : isMarked ? { color: colors.amberInk } : isAnswered ? { color: "#0A5C38" } : null,
+                ]}
+              >
+                {index + 1}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <View style={styles.navRow}>
         <Pressable
-          disabled={current === 0}
-          onPress={() => setCurrent((c) => Math.max(0, c - 1))}
-          style={[styles.navBtn, { backgroundColor: current === 0 ? colors.line : colors.blue }]}
+          onPress={() => q && setMarked((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+          style={styles.ghostBtn}
         >
-          <Text style={[styles.navText, { color: current === 0 ? colors.mut2 : colors.white }]}>Back</Text>
+          <Text style={styles.ghostText}>{q && marked[q.id] ? "Unmark" : "Mark for review"}</Text>
         </Pressable>
         {current < total - 1 ? (
-          <Pressable onPress={() => setCurrent((c) => Math.min(total - 1, c + 1))} style={styles.navBtn}>
-            <Text style={styles.navText}>Next</Text>
+          <Pressable onPress={() => setCurrent((c) => Math.min(total - 1, c + 1))} style={[styles.navBtn, { flex: 1.1, backgroundColor: colors.violet }]}>
+            <Text style={styles.navText}>Save & next</Text>
           </Pressable>
-        ) : null}
-        <Pressable disabled={busy} onPress={() => void submitFinal()} style={[styles.navBtn, { backgroundColor: colors.green }]}>
-          <Text style={styles.navText}>{busy ? "Submitting…" : "Submit"}</Text>
-        </Pressable>
+        ) : (
+          <Pressable disabled={busy} onPress={() => void submitFinal()} style={[styles.navBtn, { flex: 1.1, backgroundColor: colors.green }]}>
+            <Text style={styles.navText}>{busy ? "Submitting…" : "Submit"}</Text>
+          </Pressable>
+        )}
       </View>
+      {current < total - 1 ? (
+        <Pressable disabled={busy} onPress={() => void submitFinal()} style={{ alignSelf: "center", marginTop: 10 }}>
+          <Text style={styles.ghostText}>{busy ? "Submitting…" : "Submit test"}</Text>
+        </Pressable>
+      ) : null}
+      <Text style={styles.saveHint}>Answers save automatically. The timer is on our server — closing the app does not stop it.</Text>
     </ScrollView>
   );
 }
 
 function ResultCard({ result, onBack }: { result: MockResult; onBack: () => void }) {
   const insets = useSafeAreaInsets();
+  useSecureScreen();
   const a = result.attempt;
+  const total = a.questionCount ?? a.correct + a.wrong + (a.skipped ?? 0);
+  const skipped = a.skipped ?? Math.max(0, total - a.correct - a.wrong);
+  const negative = a.wrong * a.negMark;
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
-      <Text style={styles.score}>{a.score.toLocaleString("en-IN")}</Text>
-      <Text style={styles.metaBold}>
-        Rank {a.rank} of {a.attemptsCount} · {a.percentile}th percentile
-      </Text>
-      <Text style={styles.meta}>
-        Correct {a.correct} · Wrong {a.wrong}
-        {a.accuracy !== null ? ` · Accuracy ${a.accuracy}%` : ""}
-      </Text>
-      {a.weakChapters && a.weakChapters.length > 0 ? (
-        <Text style={[styles.meta, { marginTop: 10 }]}>Weak chapters: {a.weakChapters.join(" · ")}</Text>
-      ) : null}
-      {(a.review ?? []).slice(0, 5).map((item) => (
-        <View key={item.questionId} style={styles.cardCol}>
-          <Text style={styles.title}>{item.text}</Text>
-          <Text style={styles.meta}>Correct: {item.correctText}</Text>
-          {item.explanation ? <Text style={styles.meta}>{item.explanation}</Text> : null}
+    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 28 }}>
+      <LinearGradient colors={["#EEF0FC", "#F4F8FD", "#EAF6EF"]} style={[styles.resultHero, { paddingTop: insets.top + 12 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={styles.heading}>Mock result</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={styles.released}>Released</Text>
         </View>
-      ))}
-      <Pressable onPress={onBack} style={[styles.navBtn, { alignSelf: "flex-start", marginTop: 16 }]}>
-        <Text style={styles.navText}>Back to mocks</Text>
-      </Pressable>
+        <Text style={styles.meta}>{a.mockTitle ?? "Mock test"}</Text>
+        <View style={styles.resultScoreRow}>
+          <View>
+            <Text style={styles.meta}>Your score</Text>
+            <Text style={styles.score}>
+              {a.score.toLocaleString("en-IN")}
+              <Text style={styles.scoreDen}>/{total || "—"}</Text>
+            </Text>
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={styles.meta}>Rank</Text>
+            <Text style={styles.rank}>
+              {a.rank.toLocaleString("en-IN")} <Text style={styles.meta}>of {a.attemptsCount.toLocaleString("en-IN")}</Text>
+            </Text>
+          </View>
+        </View>
+        <View style={styles.resultChips}>
+          <Text style={styles.chipG}>Top {Math.max(1, 100 - a.percentile)}%</Text>
+          {a.accuracy !== null ? <Text style={styles.chipB}>Accuracy {a.accuracy}%</Text> : null}
+          <Text style={styles.chipR}>{negative ? `−${negative}` : "No"} negative</Text>
+        </View>
+        <Text style={styles.meta}>
+          {a.correct} correct · {a.wrong} wrong · {skipped} skipped
+        </Text>
+      </LinearGradient>
+      <View style={styles.content}>
+        {a.weakChapters && a.weakChapters.length > 0 ? (
+          <View style={styles.weakCard}>
+            <Text style={styles.weakTitle}>
+              {a.weakChapters.length === 1 ? "One chapter needs work" : `${a.weakChapters.length} chapters need work`}
+            </Text>
+            <Text style={styles.weakBody}>{a.weakChapters.join(" · ")}</Text>
+          </View>
+        ) : null}
+        {(a.review ?? []).slice(0, 5).map((item) => (
+          <View key={item.questionId} style={styles.cardCol}>
+            <Text style={styles.title}>{item.text}</Text>
+            <Text style={styles.meta}>Correct: {item.correctText}</Text>
+            {item.explanation ? <Text style={styles.meta}>{item.explanation}</Text> : null}
+          </View>
+        ))}
+        <Text style={styles.saveHint}>Results are shared with the admin and your counselor.</Text>
+        <Pressable onPress={onBack} style={[styles.navBtn, { marginTop: 12 }]}>
+          <Text style={styles.navText}>Back to mocks</Text>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
@@ -403,15 +620,80 @@ const styles = StyleSheet.create({
   startText: { fontWeight: "800", fontSize: 12.5 },
   runnerHead: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
   timer: {
-    backgroundColor: colors.blueL,
-    borderRadius: 999,
-    paddingHorizontal: 12,
+    backgroundColor: colors.ink,
+    borderRadius: 9,
+    paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  timerHot: { backgroundColor: colors.redL },
-  timerText: { fontWeight: "800", fontSize: 15, color: colors.blue, fontVariant: ["tabular-nums"] },
-  qKicker: { fontSize: 12, fontWeight: "800", color: "#7A4FD6" },
+  timerHot: { backgroundColor: colors.red },
+  timerText: { fontWeight: "800", fontSize: 15, color: colors.white, fontVariant: ["tabular-nums"] },
+  progressTrack: { height: 4, borderRadius: 3, backgroundColor: colors.line2, marginBottom: 10, overflow: "hidden" },
+  progressFill: { height: 4, backgroundColor: colors.violet },
+  markChip: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.violet,
+    backgroundColor: colors.violetL,
+    overflow: "hidden",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
   qText: { fontSize: 16, fontWeight: "700", color: colors.ink, lineHeight: 22 },
+  paletteHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 14 },
+  palette: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  paletteCell: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: colors.line2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  paletteCurrent: { backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.blue },
+  paletteMarked: { backgroundColor: colors.amberL },
+  paletteAnswered: { backgroundColor: colors.greenL },
+  paletteText: { fontSize: 12, fontWeight: "800", color: colors.mut },
+  ghostBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.white,
+  },
+  ghostText: { color: colors.ink2, fontWeight: "800", fontSize: 13 },
+  saveHint: { fontSize: 12, color: colors.mut, textAlign: "center", marginTop: 12, lineHeight: 17 },
+  resultHero: { paddingHorizontal: 18, paddingBottom: 18 },
+  released: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.violet,
+    backgroundColor: colors.violetL,
+    overflow: "hidden",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  resultScoreRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 12 },
+  scoreDen: { fontSize: 16, color: colors.mut2, fontWeight: "700" },
+  rank: { fontSize: 18, fontWeight: "800", color: colors.violet, marginTop: 4 },
+  resultChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, marginBottom: 8 },
+  chipG: { fontSize: 11, fontWeight: "800", color: "#0A5C38", backgroundColor: colors.greenL, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  chipB: { fontSize: 11, fontWeight: "800", color: colors.blue, backgroundColor: colors.blueL, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  chipR: { fontSize: 11, fontWeight: "800", color: colors.red, backgroundColor: colors.redL, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  weakCard: {
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#FFF8EC",
+    borderWidth: 1,
+    borderColor: "#F7E0B4",
+  },
+  weakTitle: { fontSize: 13.5, fontWeight: "800", color: colors.amberInk },
+  weakBody: { fontSize: 13, color: "#6B5124", marginTop: 6, lineHeight: 18 },
   option: {
     flexDirection: "row",
     alignItems: "center",
@@ -444,8 +726,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 11,
     backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  introHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  introBack: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  introTitle: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
+  fact: { flex: 1, alignItems: "center", backgroundColor: "#EDF5FB", borderRadius: 12, paddingVertical: 12, paddingHorizontal: 4 },
+  factValue: { fontSize: 16, fontWeight: "800", color: colors.ink },
+  rule: { fontSize: 13.5, lineHeight: 21, color: colors.ink2 },
+  introStart: {
+    height: 48,
+    marginTop: 16,
+    borderRadius: 14,
+    backgroundColor: colors.blue,
+    alignItems: "center",
     justifyContent: "center",
   },
   navText: { color: colors.white, fontWeight: "800", fontSize: 13 },
-  score: { fontSize: 30, fontWeight: "800", color: colors.ink, textAlign: "center", marginTop: 24 },
+  score: { fontSize: 31, fontWeight: "800", color: colors.ink, letterSpacing: -0.6, marginTop: 2 },
 });

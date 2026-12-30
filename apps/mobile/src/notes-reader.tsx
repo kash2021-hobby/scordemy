@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api, rewriteLocalApiUrl } from "./api";
 import { Icon } from "./icons";
+import { useSecureScreen } from "./secure-screen";
 
 function stampDate(at: Date) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -77,6 +78,7 @@ export function NotesReader({
   const insets = useSafeAreaInsets();
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useSecureScreen();
   const label = useMemo(() => `${phone} · ${stampDate(new Date())}`, [phone]);
 
   useEffect(() => {

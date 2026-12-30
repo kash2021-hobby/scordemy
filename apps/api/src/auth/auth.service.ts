@@ -145,10 +145,14 @@ export class AuthService {
     if (!row || row.revokedAt || row.expiresAt <= now) {
       throw new UnauthorizedException({ code: "UNAUTHORIZED", message: "Sign in required." });
     }
-    await this.prisma.refreshToken.update({
-      where: { id: row.id },
+    // Spend the token in one step so two requests at once cannot both use it.
+    const spent = await this.prisma.refreshToken.updateMany({
+      where: { id: row.id, revokedAt: null },
       data: { revokedAt: now },
     });
+    if (spent.count === 0) {
+      throw new UnauthorizedException({ code: "UNAUTHORIZED", message: "Sign in required." });
+    }
     const session = await this.issueSession(row.user, row.deviceFingerprint, false);
     return { ...session, user: toAuthUser(row.user) };
   }

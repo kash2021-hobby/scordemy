@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { kolkataDayStart, kolkataWeekStart, newPaidThisWeek } from "./dashboard.logic";
+import { isBelowThreshold, kolkataDayStart, kolkataWeekStart, latestAttempts, newPaidThisWeek, scorePercent } from "./dashboard.logic";
 
 describe("kolkata windows", () => {
   it("starts the India day at midnight IST", () => {
@@ -24,5 +24,27 @@ describe("newPaidThisWeek", () => {
       ),
       2,
     );
+  });
+});
+
+describe("below-threshold mocks", () => {
+  it("does not flag a mock whose pass mark is still null", () => {
+    assert.equal(isBelowThreshold(1, 5, null), false);
+  });
+
+  it("flags a score under the stored pass mark", () => {
+    assert.equal(scorePercent(2, 5), 40);
+    assert.equal(isBelowThreshold(2, 5, 60), true);
+    assert.equal(isBelowThreshold(3, 5, 60), false);
+  });
+
+  it("keeps the latest submitted attempt per student and mock", () => {
+    const rows = latestAttempts([
+      { userId: "a", mockId: "m1", submittedAt: new Date("2026-12-18T10:00:00Z"), score: 1 },
+      { userId: "a", mockId: "m1", submittedAt: new Date("2026-12-19T10:00:00Z"), score: 4 },
+      { userId: "b", mockId: "m1", submittedAt: new Date("2026-12-19T11:00:00Z"), score: 2 },
+    ]);
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find((row) => row.userId === "a")?.score, 4);
   });
 });

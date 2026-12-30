@@ -1,4 +1,12 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+} from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { AuthPayload } from "../../auth/current-user";
 import { AccessService } from "../../access/access.service";
@@ -7,6 +15,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import type { AddQuestionDto } from "./mock.dto";
 import {
   accuracyOf,
+  finalSubmission,
   mockClosesAt,
   mockPhase,
   percentileOf,
@@ -17,6 +26,9 @@ import {
   weakChaptersOf,
   wrongQuestionIds,
 } from "./mock.logic";
+
+/** How often tests that ran out of time are scored. */
+const SETTLE_JOB_MS = 60 * 1000;
 
 type CourseMock = {
   id: string;
@@ -55,17 +67,31 @@ function answersOf(attempt: { answers: unknown }): Record<string, number | null>
  * with a live grant may take them.
  */
 @Injectable()
-export class MockService {
+export class MockService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(MockService.name);
+  private timer: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly events: EventsService,
   ) {}
 
+  onModuleInit() {
+    if (process.env.SKIP_DB_CONNECT === "1") return;
+    void this.runSettleJob();
+    this.timer = setInterval(() => void this.runSettleJob(), SETTLE_JOB_MS);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
   /** Course mocks the student holds access to, in timeline order. Not-yet-released
    *  items stay out (contracts.md), matching the student timeline rule. */
   async listForStudent(user: AuthPayload) {
     if (user.role !== "student") throw this.forbidden("Students only.");
+    await this.settleExpired({ userId: user.sub });
     const now = new Date();
     const items = await this.prisma.timelineItem.findMany({
       where: { type: "mock", visible: true, releaseAt: { lte: now } },
@@ -88,23 +114,28 @@ export class MockService {
       }
       rows.push(this.present(mock, item.title, mock._count.questions, now));
     }
-    return rows;
+    return this.withAttemptStatus(user.sub, rows);
   }
 
   /** Weekly general tests. Decision #1 is open, so Phase 1 keeps them to students. */
   async listGeneral(user: AuthPayload) {
     if (user.role !== "student") throw this.forbidden("Students only.");
+    await this.settleExpired({ userId: user.sub });
     const now = new Date();
     const mocks = await this.prisma.mock.findMany({
       where: { general: true },
       include: { _count: { select: { questions: true } } },
     });
-    return mocks.map((mock) => this.present(mock, "Weekly general test", mock._count.questions, now));
+    return this.withAttemptStatus(
+      user.sub,
+      mocks.map((mock) => this.present(mock, "Weekly general test", mock._count.questions, now)),
+    );
   }
 
   /** Submitted attempts for the profile results chart (S09). */
   async history(user: AuthPayload) {
     if (user.role !== "student") throw this.forbidden("Students only.");
+    await this.settleExpired({ userId: user.sub });
     const attempts = await this.prisma.attempt.findMany({
       where: { userId: user.sub, submittedAt: { not: null } },
       orderBy: { submittedAt: "asc" },
@@ -116,12 +147,46 @@ export class MockService {
       select: { refId: true, title: true },
     });
     const titleBy = new Map(titles.map((row) => [row.refId, row.title]));
-    return attempts.map((row) => ({
-      attemptId: row.id,
-      mockId: row.mockId,
-      title: titleBy.get(row.mockId) ?? (row.mock.general ? "Weekly general test" : "Mock test"),
-      score: row.score ?? 0,
-      submittedAt: row.submittedAt?.toISOString() ?? null,
+    const counts = attempts.length
+      ? await this.prisma.question.groupBy({
+          by: ["mockId"],
+          where: { mockId: { in: attempts.map((row) => row.mockId) }, approved: true },
+          _count: { _all: true },
+        })
+      : [];
+    const countBy = new Map(counts.map((row) => [row.mockId, row._count._all]));
+    return attempts.map((row) => {
+      const questionCount = countBy.get(row.mockId) ?? 0;
+      const score = row.score ?? 0;
+      return {
+        attemptId: row.id,
+        mockId: row.mockId,
+        title: titleBy.get(row.mockId) ?? (row.mock.general ? "Weekly general test" : "Mock test"),
+        score,
+        questionCount,
+        percent: questionCount > 0 ? Math.round((score / questionCount) * 100) : null,
+        rank: row.rank,
+        submittedAt: row.submittedAt?.toISOString() ?? null,
+      };
+    });
+  }
+
+  /** Admin mock list for the Phase 1 console. Creating tests with AI is a later phase. */
+  async listAdmin() {
+    const now = new Date();
+    const mocks = await this.prisma.mock.findMany({
+      include: { _count: { select: { questions: true } }, course: { select: { name: true } } },
+      orderBy: [{ opensAt: "desc" }, { minutes: "asc" }],
+    });
+    const titles = await this.prisma.timelineItem.findMany({
+      where: { type: "mock", refId: { in: mocks.map((row) => row.id) } },
+      select: { refId: true, title: true },
+    });
+    const titleBy = new Map(titles.map((row) => [row.refId, row.title]));
+    return mocks.map((mock) => ({
+      ...this.present(mock, titleBy.get(mock.id) ?? (mock.general ? "Weekly general test" : mock.course?.name), mock._count.questions, now),
+      courseName: mock.course?.name ?? null,
+      passMark: mock.passMark,
     }));
   }
 
@@ -130,6 +195,7 @@ export class MockService {
     if (user.role !== "student") throw this.forbidden("Students only.");
     const mock = await this.loadMock(mockId);
     await this.assertCanTake(user, mock);
+    await this.settleExpired({ userId: user.sub, mockId });
 
     const existing = await this.prisma.attempt.findFirst({ where: { mockId, userId: user.sub } });
     if (existing?.submittedAt) {
@@ -139,12 +205,6 @@ export class MockService {
       throw this.badRequest("The test has closed.");
     }
 
-    let attempt = existing ?? null;
-    if (!attempt) {
-      attempt = await this.prisma.attempt.create({ data: { mockId, userId: user.sub } });
-      await this.events.emit(user.sub, "mock", { mockId, phase: "start" });
-    }
-
     const questions = await this.prisma.question.findMany({
       where: { mockId, approved: true },
       orderBy: { position: "asc" },
@@ -152,6 +212,12 @@ export class MockService {
     });
     if (questions.length === 0) {
       throw this.badRequest("This test has no questions yet.");
+    }
+
+    let attempt = existing ?? null;
+    if (!attempt) {
+      attempt = await this.prisma.attempt.create({ data: { mockId, userId: user.sub } });
+      await this.events.emit(user.sub, "mock", { mockId, phase: "start" });
     }
     const now = new Date();
     return {
@@ -180,10 +246,13 @@ export class MockService {
   /** Autosave. Runs silently from the client every few answers. */
   async save(user: AuthPayload, mockId: string, attemptId: string, answers: Record<string, number | null>) {
     if (user.role !== "student") throw this.forbidden("Students only.");
-    await this.loadMock(mockId);
+    const mock = await this.loadMock(mockId);
     const attempt = await this.loadAttempt(mockId, user.sub, attemptId);
     if (attempt.submittedAt) {
       throw this.badRequest("This attempt is already submitted.");
+    }
+    if (mockPhase(mock, new Date()) === "closed") {
+      throw this.badRequest("The test has closed.");
     }
     await this.persistAnswers(mockId, attempt, answers);
     return { savedAt: new Date().toISOString() };
@@ -198,38 +267,74 @@ export class MockService {
       return this.result(user, attempt.id);
     }
 
-    const now = new Date();
-    const closed = mockPhase(mock, now) === "closed";
-    // After the clock, only what is already saved counts.
-    const finalAnswers = closed ? answersOf(attempt) : answers;
+    const { answers: finalAnswers, submittedAt } = finalSubmission(mock, answersOf(attempt), answers, new Date());
+    await this.finalise(attempt, mock, finalAnswers, submittedAt);
+    return this.result(user, attempt.id);
+  }
 
+  private async runSettleJob() {
+    try {
+      const settled = await this.settleExpired();
+      if (settled > 0) this.logger.log(`Scored ${settled} attempt(s) that ran out of time`);
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.stack : error);
+    }
+  }
+
+  /**
+   * Score attempts whose test closed before the student submitted (app closed,
+   * phone off, no network). The answers saved before the close are what counts.
+   */
+  async settleExpired(scope: { userId?: string; mockId?: string } = {}) {
+    const now = new Date();
+    const open = await this.prisma.attempt.findMany({
+      where: {
+        ...scope,
+        submittedAt: null,
+        mock: {
+          OR: [{ closesAt: { lt: now } }, { closesAt: null, opensAt: { lt: now } }],
+          questions: { some: { approved: true } },
+        },
+      },
+      include: { mock: true },
+    });
+    let settled = 0;
+    for (const attempt of open) {
+      if (mockPhase(attempt.mock, now) !== "closed") continue;
+      if (await this.finalise(attempt, attempt.mock, answersOf(attempt), mockClosesAt(attempt.mock), true)) settled += 1;
+    }
+    return settled;
+  }
+
+  /** Score an attempt once. Returns false when it was already submitted. */
+  private async finalise(
+    attempt: { id: string; userId: string },
+    mock: { id: string; negMark: number },
+    answers: Record<string, number | null>,
+    submittedAt: Date,
+    auto = false,
+  ): Promise<boolean> {
     const questions = await this.prisma.question.findMany({
-      where: { mockId, approved: true },
+      where: { mockId: mock.id, approved: true },
       select: { id: true, answerIdx: true },
     });
     const correctKey = Object.fromEntries(questions.map((question) => [question.id, question.answerIdx]));
-    const { correct, wrong, score } = scoreAttempt(finalAnswers, correctKey, mock.negMark);
+    const { correct, wrong, score } = scoreAttempt(answers, correctKey, mock.negMark);
 
     const others = await this.prisma.attempt.findMany({
-      where: { mockId, submittedAt: { not: null } },
+      where: { mockId: mock.id, submittedAt: { not: null } },
       select: { score: true },
     });
-    const allScores = others.map((row) => row.score ?? 0);
-    const rank = rankOf(score, allScores);
+    const rank = rankOf(score, others.map((row) => row.score ?? 0));
 
-    const updated = await this.prisma.attempt.update({
-      where: { id: attempt.id },
-      data: {
-        submittedAt: now,
-        answers: finalAnswers,
-        correct,
-        wrong,
-        score,
-        rank,
-      },
+    // Only the first submit lands, whether it is the student's or the job's.
+    const { count } = await this.prisma.attempt.updateMany({
+      where: { id: attempt.id, submittedAt: null },
+      data: { submittedAt, answers: answers as Prisma.InputJsonValue, correct, wrong, score, rank },
     });
-    await this.events.emit(user.sub, "mock", { mockId, phase: "submit", score });
-    return this.result(user, updated.id);
+    if (count === 0) return false;
+    await this.events.emit(attempt.userId, "mock", { mockId: mock.id, phase: "submit", score, auto });
+    return true;
   }
 
   /**
@@ -303,6 +408,8 @@ export class MockService {
         accuracy: accuracyOf(attempt.correct, attempt.wrong),
         attemptsCount: allScores.length,
         negMark: mock.negMark,
+        questionCount: reviewQuestions.length,
+        skipped: Math.max(0, reviewQuestions.length - (attempt.correct ?? 0) - (attempt.wrong ?? 0)),
         weakChapters,
         review,
       },
@@ -334,6 +441,16 @@ export class MockService {
   }
 
   // --- internals -----------------------------------------------------------
+
+  /** Adds where this student stands on each mock, so the list can offer Start, Resume or Result. */
+  private async withAttemptStatus<T extends { id: string }>(userId: string, rows: T[]) {
+    const attempts = await this.prisma.attempt.findMany({
+      where: { userId, mockId: { in: rows.map((row) => row.id) } },
+      select: { mockId: true, submittedAt: true },
+    });
+    const byMock = new Map(attempts.map((row) => [row.mockId, row.submittedAt ? "submitted" : "started"] as const));
+    return rows.map((row) => ({ ...row, attemptStatus: byMock.get(row.id) ?? ("none" as const) }));
+  }
 
   private present(
     mock: CourseMock & { _count?: { questions: number } },
@@ -369,7 +486,7 @@ export class MockService {
       }),
     ]);
     if (!mock) throw new NotFoundException({ code: "NOT_FOUND", message: "Mock not found." });
-    return { ...mock, title: item?.title ?? null, questionCount: mock._count.questions };
+    return { ...mock, title: item?.title ?? (mock.general ? "Weekly general test" : null), questionCount: mock._count.questions };
   }
 
   private async loadAttempt(mockId: string, userId: string, attemptId: string) {
@@ -392,8 +509,9 @@ export class MockService {
       if (!Number.isInteger(value) || value < 0 || value > 3) continue;
       clean[key] = value;
     }
-    await this.prisma.attempt.update({
-      where: { id: attempt.id },
+    // A save that arrives during submit must not change a scored attempt.
+    await this.prisma.attempt.updateMany({
+      where: { id: attempt.id, submittedAt: null },
       data: { answers: clean as unknown as Prisma.InputJsonValue },
     });
   }

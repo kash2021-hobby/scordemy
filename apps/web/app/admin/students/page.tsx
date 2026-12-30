@@ -22,6 +22,8 @@ type StudentRow = {
   accessDaysLeft: number | null;
   lastLoginAt: string | null;
   loginDays30: number;
+  completionPct: number;
+  lastMock: { title: string; percent: number | null; rank: number | null } | null;
 };
 
 type StudentPage = {
@@ -124,6 +126,8 @@ export default function StudentsPage() {
               <th>Payment</th>
               <th>Outstanding</th>
               <th>Access till</th>
+              <th>Completion</th>
+              <th>Last mock</th>
               <th>Last login</th>
               <th>Login days</th>
               <th>Counselor</th>
@@ -167,6 +171,21 @@ export default function StudentsPage() {
                   ) : row.accessDaysLeft != null ? (
                     <span className="tinychip b">{row.accessDaysLeft}d left</span>
                   ) : null}
+                </td>
+                <td>
+                  <span className="ring" style={{ ["--v" as string]: String(row.completionPct ?? 0) }}>
+                    <i>{row.completionPct ?? 0}%</i>
+                  </span>
+                </td>
+                <td>
+                  {row.lastMock ? (
+                    <>
+                      {row.lastMock.percent != null ? `${row.lastMock.percent}%` : "—"}{" "}
+                      {row.lastMock.rank != null ? <span style={{ color: "#8c99a9" }}>#{row.lastMock.rank}</span> : null}
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td>{ago(row.lastLoginAt)}</td>
                 <td>{row.loginDays30} / 30</td>

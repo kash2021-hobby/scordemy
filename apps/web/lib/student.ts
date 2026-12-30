@@ -100,6 +100,7 @@ export type MockListItem = {
   phase: "not-open" | "open" | "closed";
   remainingSeconds: number;
   unlockGate: boolean;
+  attemptStatus: "none" | "started" | "submitted";
 };
 
 export type MockQuestion = {
@@ -141,6 +142,9 @@ export type MockResult = {
     accuracy: number | null;
     attemptsCount: number;
     negMark: number;
+    mockTitle?: string;
+    questionCount?: number;
+    skipped?: number;
     weakChapters?: string[];
     review?: MockReview[];
   };

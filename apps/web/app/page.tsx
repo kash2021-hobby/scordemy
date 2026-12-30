@@ -104,69 +104,99 @@ export default function LoginPage() {
       </section>
       <section className="login-web-form">
         <form onSubmit={send}>
-          <h2 className="form-title">Sign in</h2>
-          <p className="form-sub">One login for students, teachers, counselors and admins. Your number decides what you can see.</p>
-          <div style={{ fontSize: 12, fontWeight: 700, color: "#5b6b7e", marginTop: 22 }}>Your phone number</div>
-          <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>No password. We send a 6-digit code.</div>
-          <label className="phone-field">
-            <span style={{ fontSize: 14, fontWeight: 800 }}>+91</span>
-            <span style={{ width: 1, height: 20, background: "#dce8f2" }} />
-            <input
-              value={displayPhone(phone)}
-              onChange={(event) => setPhone(digitsOnly(event.target.value))}
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="98640 12345"
-            />
-          </label>
-          <div className="otp-row">
-            {otp.map((digit, index) => (
-              <input
-                key={index}
-                ref={(node) => {
-                  boxes.current[index] = node;
+          {!sent ? (
+            <>
+              <h2 className="form-title">Log in to Scordemy</h2>
+              <p className="form-sub">One login for students, teachers, counselors and admins. We&apos;ll open the right space for you.</p>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#5b6b7e", marginTop: 22 }}>Your phone number</div>
+              <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>No password. We send a 6-digit code.</div>
+              <label className="phone-field">
+                <span style={{ fontSize: 14, fontWeight: 800 }}>+91</span>
+                <span style={{ width: 1, height: 20, background: "#dce8f2" }} />
+                <input
+                  value={displayPhone(phone)}
+                  onChange={(event) => setPhone(digitsOnly(event.target.value))}
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  placeholder="98640 12345"
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setSent(false);
+                  setOtp(["", "", "", "", "", ""]);
+                  setError(null);
                 }}
-                value={digit}
-                inputMode="numeric"
-                maxLength={1}
-                onKeyDown={(event) => onOtpKey(index, event)}
-                onChange={(event) => {
-                  const raw = event.target.value.replace(/\D/g, "");
-                  if (raw.length > 1) {
-                    const next = raw.slice(0, 6).split("");
-                    setOtp([...next, ...Array(6 - next.length).fill("")].slice(0, 6));
-                    boxes.current[Math.min(next.length, 5)]?.focus();
-                    return;
-                  }
-                  const next = otp.slice();
-                  next[index] = raw.slice(-1);
-                  setOtp(next);
-                  if (next[index] && index < 5) boxes.current[index + 1]?.focus();
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  color: "#1b60d8",
+                  fontWeight: 700,
+                  fontSize: 13,
+                  padding: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
                 }}
-              />
-            ))}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 13, color: "#5b6b7e" }}>
-            <span>{sent ? "Code sent to your phone" : "Enter the 6-digit code"}</span>
-            {sent ? (
-              wait > 0 ? (
-                <span style={{ fontWeight: 800, color: "#1b60d8" }}>Resend in {clock}</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void sendCode()}
-                  style={{ border: 0, background: "transparent", fontWeight: 800, color: "#1b60d8", padding: 0 }}
-                >
-                  Resend
-                </button>
-              )
-            ) : (
-              <span />
-            )}
-          </div>
+              >
+                <Icon name="chevL" size={16} color="#1b60d8" /> Change number
+              </button>
+              <h2 className="form-title" style={{ marginTop: 12 }}>
+                Verify OTP
+              </h2>
+              <p className="form-sub">
+                Code sent to <b style={{ color: "#0d1b2a" }}>+91 {displayPhone(phone)}</b>
+              </p>
+              <div className="otp-row">
+                {otp.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(node) => {
+                      boxes.current[index] = node;
+                    }}
+                    value={digit}
+                    inputMode="numeric"
+                    maxLength={1}
+                    onKeyDown={(event) => onOtpKey(index, event)}
+                    onChange={(event) => {
+                      const raw = event.target.value.replace(/\D/g, "");
+                      if (raw.length > 1) {
+                        const next = raw.slice(0, 6).split("");
+                        setOtp([...next, ...Array(6 - next.length).fill("")].slice(0, 6));
+                        boxes.current[Math.min(next.length, 5)]?.focus();
+                        return;
+                      }
+                      const next = otp.slice();
+                      next[index] = raw.slice(-1);
+                      setOtp(next);
+                      if (next[index] && index < 5) boxes.current[index + 1]?.focus();
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 13, color: "#5b6b7e" }}>
+                <span>Code sent to your phone</span>
+                {wait > 0 ? (
+                  <span style={{ fontWeight: 800, color: "#1b60d8" }}>Resend in {clock}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void sendCode()}
+                    style={{ border: 0, background: "transparent", fontWeight: 800, color: "#1b60d8", padding: 0 }}
+                  >
+                    Resend OTP
+                  </button>
+                )}
+              </div>
+            </>
+          )}
           {error ? <p style={{ color: "#ce3f45", fontSize: 13, margin: "10px 0 0" }}>{error}</p> : null}
-          <button className="btnp" disabled={busy} style={{ marginTop: 18 }}>
-            {sent ? "Verify & continue" : "Send code"}
+          <button className="btnp" disabled={busy || (!sent && !/^[6-9]\d{9}$/.test(phone)) || (sent && otp.some((digit) => !digit))} style={{ marginTop: 18 }}>
+            {sent ? "Verify & continue" : "Send OTP"}
           </button>
           <p style={{ fontSize: 13, color: "#5b6b7e", marginTop: 12, textAlign: "center", lineHeight: 1.5 }}>
             One phone, one account. Signing in on a new phone signs out the old one.

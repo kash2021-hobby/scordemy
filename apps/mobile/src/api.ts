@@ -1,5 +1,6 @@
 import type { ApiErrorBody } from "./types";
 import Constants from "expo-constants";
+import { clearSession, currentAccessToken, readRefreshToken, saveSession } from "./session";
 
 function isLoopback(url: string) {
   return /:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url);
@@ -20,16 +21,69 @@ export function rewriteLocalApiUrl(url: string) {
   return url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):3001/, apiBase());
 }
 
+let onExpired: (() => void) | null = null;
+
+/** Called when the session is really over: signed out, or signed in on another phone. */
+export function onSessionExpired(listener: (() => void) | null) {
+  onExpired = listener;
+}
+
+async function send(path: string, init: RequestInit | undefined, headers: Headers) {
+  const base = apiBase();
+  try {
+    return await fetch(`${base}${path}`, { ...init, headers });
+  } catch {
+    throw new Error(`Could not reach the server at ${base}. Keep the phone on the same Wi-Fi as this computer.`);
+  }
+}
+
+let renewing: Promise<boolean> | null = null;
+
+/**
+ * The access token lasts 15 minutes; the refresh token renews it.
+ * True when renewed, false when the session is over. Throws when the server
+ * cannot answer, so a dropped connection never signs anyone out.
+ */
+function renewSession(stale: string): Promise<boolean> {
+  const run = async () => {
+    const latest = currentAccessToken();
+    if (latest && latest !== stale) return true;
+    const refreshToken = await readRefreshToken();
+    if (!refreshToken) return false;
+    const response = await send(
+      "/auth/refresh",
+      { method: "POST", body: JSON.stringify({ refreshToken }) },
+      new Headers({ "content-type": "application/json" }),
+    );
+    if (response.status === 401) return false;
+    if (!response.ok) throw new Error("Could not renew your session. Try again.");
+    const session = (await response.json()) as { accessToken: string; refreshToken: string };
+    // Signed out while this was in flight: do not bring the session back.
+    if ((await readRefreshToken()) !== refreshToken) return false;
+    await saveSession(session.accessToken, session.refreshToken);
+    return true;
+  };
+  // Each refresh token works once, so requests share a renewal.
+  renewing ??= run().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
 export async function api<T>(path: string, init?: RequestInit, token?: string | null): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body) headers.set("content-type", "application/json");
-  if (token) headers.set("authorization", `Bearer ${token}`);
-  const base = apiBase();
-  let response: Response;
-  try {
-    response = await fetch(`${base}${path}`, { ...init, headers });
-  } catch {
-    throw new Error(`Could not reach the server at ${base}. Keep the phone on the same Wi-Fi as this computer.`);
+  const access = token ? (currentAccessToken() ?? token) : null;
+  if (access) headers.set("authorization", `Bearer ${access}`);
+  let response = await send(path, init, headers);
+  if (response.status === 401 && access) {
+    if (await renewSession(access)) {
+      headers.set("authorization", `Bearer ${currentAccessToken() ?? access}`);
+      response = await send(path, init, headers);
+    } else {
+      await clearSession();
+      onExpired?.();
+    }
   }
   const body = (await response.json()) as T | ApiErrorBody;
   if (!response.ok) {

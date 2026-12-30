@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   accuracyOf,
+  finalSubmission,
   mockClosesAt,
   mockPhase,
   mmss,
@@ -108,6 +109,25 @@ describe("weak chapters + review (Handbook 6.6)", () => {
         ["q3", 0, "c1"],
       ],
     );
+  });
+});
+
+describe("finalSubmission", () => {
+  const mock = { opensAt: new Date("2026-12-19T12:00:00Z"), closesAt: null, minutes: 30 };
+
+  it("uses the sent answers while the test is open", () => {
+    const now = new Date("2026-12-19T12:29:00Z");
+    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, now), {
+      answers: { q1: 0, q2: 1 },
+      submittedAt: now,
+    });
+  });
+
+  it("uses only the saved answers after the clock, dated to the close", () => {
+    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, new Date("2026-12-19T15:00:00Z")), {
+      answers: { q1: 0 },
+      submittedAt: new Date("2026-12-19T12:30:00Z"),
+    });
   });
 });
 

@@ -10,6 +10,7 @@ type Dashboard = {
   newPaidThisWeek: number;
   paidStudents: number;
   outstanding: number;
+  belowThresholdMocks: number;
   activity: Array<{ day: string; logins: number }>;
   attention: Array<{ kind: string; title: string; detail: string; href: string }>;
 };
@@ -45,11 +46,11 @@ export default function AdminDashboardPage() {
       <div className="adm-h">
         <div>
           <h4>Dashboard</h4>
-          <div className="sub">Today · {today} · collected today and new paid this week</div>
+          <div className="sub">Today · {today} · collected today, new paid this week, and below-threshold mocks</div>
         </div>
       </div>
       {error ? <p style={{ color: "#ce3f45", fontSize: 12 }}>{error}</p> : null}
-      <div className="kpis">
+      <div className="kpis five">
         <div className="kpi">
           <div className="lb">Collected today</div>
           <b>{rupees(data?.collectedToday ?? 0)}</b>
@@ -69,6 +70,11 @@ export default function AdminDashboardPage() {
           <div className="lb">Outstanding</div>
           <b>{rupees(data?.outstanding ?? 0)}</b>
           <div className="dl amber">total fee minus payments</div>
+        </div>
+        <div className="kpi">
+          <div className="lb">Below-threshold mocks</div>
+          <b>{data?.belowThresholdMocks ?? 0}</b>
+          <div className="dl amber">latest score under the mock pass mark</div>
         </div>
       </div>
       <div className="adm-cols">
@@ -97,7 +103,7 @@ export default function AdminDashboardPage() {
           <h5>Needs attention</h5>
           {(data?.attention ?? []).length === 0 ? (
             <div className="fieldrow">
-              <span>Nothing waiting on money, access, or this week’s classes.</span>
+              <span>Nothing waiting on money, access, mocks, or this week’s classes.</span>
             </div>
           ) : (
             data?.attention.map((row) => (

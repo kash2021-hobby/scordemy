@@ -16,7 +16,7 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-nati
 import { PullRefresh, usePullRefresh } from "./src/refresh";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput, type TextInputInstance } from "./src/type";
-import { api } from "./src/api";
+import { api, onSessionExpired } from "./src/api";
 import { TabBar, type StudentTab } from "./src/chrome";
 import { Icon } from "./src/icons";
 import { NotesReader } from "./src/notes-reader";
@@ -54,6 +54,11 @@ export default function App() {
   });
 
   const signOutSession = useCallback(() => setToken(null), []);
+
+  useEffect(() => {
+    onSessionExpired(signOutSession);
+    return () => onSessionExpired(null);
+  }, [signOutSession]);
 
   useEffect(() => {
     readAccessToken()
@@ -215,21 +220,25 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
 function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }) {
   const insets = useSafeAreaInsets();
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [meError, setMeError] = useState<string | null>(null);
   const [tab, setTab] = useState<StudentTab>("home");
   const [tabHistory, setTabHistory] = useState<StudentTab[]>([]);
   const [notes, setNotes] = useState<OpenNotes | null>(null);
   const [batch, setBatch] = useState(false);
+  const [inTest, setInTest] = useState(false);
   const [watch, setWatch] = useState<{ courseId: string; videoId: string } | null>(null);
 
   const refreshMe = useCallback(async () => {
     try {
       const user = await api<MeResponse>("/me", undefined, token);
       setMe(user);
-    } catch {
-      await clearSession();
-      onSignedOut();
+      setMeError(null);
+    } catch (err) {
+      // An ended session signs out through onSessionExpired. Anything else, such as
+      // no network, keeps the student signed in.
+      setMeError(err instanceof Error ? err.message : "Could not load your account.");
     }
-  }, [token, onSignedOut]);
+  }, [token]);
 
   useEffect(() => {
     void refreshMe();
@@ -295,6 +304,10 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
           courseId={watch.courseId}
           videoId={watch.videoId}
           onBack={() => setWatch(null)}
+          onOpenNotes={(file) => {
+            setWatch(null);
+            setNotes(file);
+          }}
         />
       </LinearGradient>
     );
@@ -369,7 +382,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             <Text style={styles.pageSub}>Journey opens in a later phase. Home, batch, GK, and You are ready now.</Text>
           </ScrollView>
         ) : null}
-        {student && tab === "mocks" ? <StudentMocks token={token} /> : null}
+        {student && tab === "mocks" ? <StudentMocks token={token} onTestChange={setInTest} /> : null}
         {admin ? <AdminTimelineCompanion token={token} onSignOut={signOut} /> : null}
         {!student && !admin ? (
           <ScrollView
@@ -380,14 +393,16 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
           >
             <Text style={styles.pageTitle}>{me?.name ?? "Scordemy"}</Text>
-            <Text style={styles.pageSub}>{`Signed in as ${me?.role ?? "staff"}.`}</Text>
+            <Text style={styles.pageSub}>
+              {me ? `Signed in as ${me.role}.` : meError ? `${meError} Pull down to try again.` : "Loading…"}
+            </Text>
             <Pressable onPress={() => void signOut()}>
               <Text style={styles.link}>Log out</Text>
             </Pressable>
           </ScrollView>
         ) : null}
       </View>
-      {student ? <TabBar tab={tab} onTab={selectTab} /> : null}
+      {student && !inTest ? <TabBar tab={tab} onTab={selectTab} /> : null}
     </LinearGradient>
   );
 }
@@ -449,9 +464,10 @@ const styles = StyleSheet.create({
   rule: { width: 1, height: 20, backgroundColor: colors.line },
   phone: { flex: 1, color: colors.ink, fontWeight: "700", fontSize: 15, letterSpacing: 0.8 },
   hint: { color: colors.mut, marginTop: 4, fontSize: 12.5 },
-  otpRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  otpRow: { flexDirection: "row", gap: 6, marginTop: 18 },
   otp: {
     flex: 1,
+    minWidth: 0,
     height: 54,
     borderRadius: 12,
     borderWidth: 1.5,
@@ -459,8 +475,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     textAlign: "center",
     fontWeight: "800",
-    fontSize: 22,
+    fontSize: 20,
     color: colors.ink,
+    paddingHorizontal: 0,
   },
   resendRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
   tiny: { fontSize: 12.5, color: colors.mut },

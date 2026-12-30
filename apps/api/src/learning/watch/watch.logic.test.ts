@@ -1,6 +1,45 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyIntervals, mergeSpans, uniqueSeconds } from "./watch.logic";
+import { applyIntervals, mergeSpans, uniqueSeconds, watchStreakDays } from "./watch.logic";
+
+describe("watchStreakDays", () => {
+  const now = new Date("2026-12-30T12:00:00+05:30");
+  const watched = (at: string, seconds: number, startS = 0) => ({
+    at: new Date(at),
+    videoId: "v1",
+    startS,
+    endS: startS + seconds,
+  });
+
+  it("is zero with no watch time", () => {
+    assert.equal(watchStreakDays([], now), 0);
+  });
+
+  it("counts consecutive days that reach five minutes", () => {
+    const ticks = [
+      watched("2026-12-30T09:00:00+05:30", 300),
+      watched("2026-12-29T09:00:00+05:30", 400),
+      watched("2026-12-28T09:00:00+05:30", 299),
+      watched("2026-12-27T09:00:00+05:30", 900),
+    ];
+    assert.equal(watchStreakDays(ticks, now), 2);
+  });
+
+  it("keeps yesterday's streak while today is still short", () => {
+    const ticks = [watched("2026-12-30T09:00:00+05:30", 60), watched("2026-12-29T09:00:00+05:30", 300)];
+    assert.equal(watchStreakDays(ticks, now), 1);
+  });
+
+  it("does not count rewatched seconds twice in a day", () => {
+    const ticks = [watched("2026-12-30T09:00:00+05:30", 200), watched("2026-12-30T09:10:00+05:30", 200)];
+    assert.equal(watchStreakDays(ticks, now), 0);
+  });
+
+  it("uses the India calendar day", () => {
+    // 19:00 UTC on the 29th is already the 30th in India.
+    assert.equal(watchStreakDays([watched("2026-12-29T19:00:00Z", 300)], new Date("2026-12-31T06:00:00Z")), 1);
+  });
+});
 
 describe("mergeSpans (Handbook 6.3)", () => {
   it("merges overlaps and touching ranges", () => {

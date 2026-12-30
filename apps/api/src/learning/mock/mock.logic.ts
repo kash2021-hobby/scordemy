@@ -63,6 +63,21 @@ export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; m
 }
 
 /**
+ * What a submission counts. While the test is open, the answers sent with it.
+ * After the clock, only what was already saved, and the attempt is dated to the
+ * moment the test closed.
+ */
+export function finalSubmission(
+  mock: { opensAt: Date | null; closesAt: Date | null; minutes: number },
+  saved: AnswerMap,
+  sent: AnswerMap,
+  now: Date,
+): { answers: AnswerMap; submittedAt: Date } {
+  if (mockPhase(mock, now) === "closed") return { answers: saved, submittedAt: mockClosesAt(mock) };
+  return { answers: sent, submittedAt: now };
+}
+
+/**
  * Server-authoritative countdown. The client renders from this clock, never from
  * its own local timer — closing the app does not stop it.
  */

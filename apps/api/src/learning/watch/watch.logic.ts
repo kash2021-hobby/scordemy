@@ -35,6 +35,49 @@ export function uniqueSeconds(spans: ReadonlyArray<ReadonlySpan>, durationS: num
   return Math.min(total, Math.max(0, durationS));
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** India is UTC+5:30 all year, so a fixed offset gives the calendar day. */
+const INDIA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+/** Watch time a day needs before it counts towards the streak. */
+export const STREAK_MIN_SECONDS = 5 * 60;
+
+/**
+ * Consecutive India days with at least five minutes of watch time. Each second
+ * of a video counts once per day. Today only adds to the streak once it
+ * qualifies; until then the streak stands at yesterday's count.
+ */
+export function watchStreakDays(
+  ticks: ReadonlyArray<{ at: Date; videoId: string; startS: number; endS: number }>,
+  now: Date,
+  minSeconds = STREAK_MIN_SECONDS,
+): number {
+  const dayOf = (at: Date) => Math.floor((at.getTime() + INDIA_OFFSET_MS) / DAY_MS);
+  const days = new Map<number, Map<string, Span[]>>();
+  for (const tick of ticks) {
+    const day = dayOf(tick.at);
+    const videos = days.get(day) ?? new Map<string, Span[]>();
+    const spans = videos.get(tick.videoId) ?? [];
+    spans.push([tick.startS, tick.endS]);
+    videos.set(tick.videoId, spans);
+    days.set(day, videos);
+  }
+  const qualifies = (day: number) => {
+    let total = 0;
+    for (const spans of days.get(day)?.values() ?? []) {
+      total += uniqueSeconds(spans, Number.MAX_SAFE_INTEGER);
+    }
+    return total >= minSeconds;
+  };
+  const today = dayOf(now);
+  let day = qualifies(today) ? today : today - 1;
+  let streak = 0;
+  while (qualifies(day)) {
+    streak += 1;
+    day -= 1;
+  }
+  return streak;
+}
+
 /**
  * Progress row after a batch. `all` is the whole watch history for the video
  * (stored rows + this batch), so a resend or overlap never inflates the count.

@@ -67,6 +67,11 @@ export class MockController {
 export class AdminMockController {
   constructor(private readonly mocks: MockService) {}
 
+  @Get()
+  list() {
+    return this.mocks.listAdmin();
+  }
+
   @Post(":mockId/questions")
   addQuestion(
     @CurrentUser() user: AuthPayload,

@@ -14,6 +14,7 @@ import { Text, TextInput } from "./type";
 import { t, type Lang } from "./i18n";
 
 type Billing = {
+  batchName?: string | null;
   next: { id: string; amount: number; dueDate: string; status: string } | null;
   instalments?: Array<{ id: string; amount: number; dueDate: string; status: string }>;
 };
@@ -194,13 +195,16 @@ export function StudentHome({
   const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [gk, setGk] = useState<GkChapter[]>([]);
+  const [streak, setStreak] = useState(0);
 
   const load = useCallback(async () => {
-    const [billingResult, gkResult, timelineResult] = await Promise.allSettled([
+    const [billingResult, gkResult, timelineResult, streakResult] = await Promise.allSettled([
       api<Billing>("/me/billing", undefined, token),
       api<GkChapter[]>("/gk", undefined, token),
       api<StudentTimeline>(`/courses/${sampleIds.courseId}/timeline`, undefined, token),
+      api<{ days: number }>("/me/streak", undefined, token),
     ]);
+    if (streakResult.status === "fulfilled") setStreak(streakResult.value.days);
     if (billingResult.status === "fulfilled") setBilling(billingResult.value);
     if (gkResult.status === "fulfilled") setGk(gkResult.value);
     if (timelineResult.status === "fulfilled") setTimeline(timelineResult.value);
@@ -247,10 +251,20 @@ export function StudentHome({
             <Icon name="bell" size={19} color={colors.ink} />
           </View>
         </View>
-        {timeline ? (
-          <View style={styles.batchChip}>
-            <Icon name="layers" size={12} color={colors.blue} />
-            <Text style={styles.batchChipText}>{timeline.course.batchName}</Text>
+        {timeline || streak > 0 ? (
+          <View style={styles.heroChips}>
+            {streak > 0 ? (
+              <View style={[styles.batchChip, { backgroundColor: colors.greenL }]}>
+                <Icon name="flame" size={12} color={colors.green} stroke={2.4} />
+                <Text style={[styles.batchChipText, { color: "#0A5C38" }]}>{streak}-day streak</Text>
+              </View>
+            ) : null}
+            {timeline ? (
+              <View style={styles.batchChip}>
+                <Icon name="layers" size={12} color={colors.blue} />
+                <Text style={styles.batchChipText}>{timeline.course.batchName}</Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
         <Text style={styles.lbl}>Continue where you stopped</Text>
@@ -674,7 +688,8 @@ export function StudentYou({
 }) {
   const insets = useSafeAreaInsets();
   const [billing, setBilling] = useState<Billing | null>(null);
-  const [history, setHistory] = useState<Array<{ attemptId: string; title: string; score: number }>>([]);
+  const [history, setHistory] = useState<Array<{ attemptId: string; title: string; score: number; percent: number | null; rank: number | null }>>([]);
+  const [until, setUntil] = useState<string | null>(null);
   const lang = me?.lang === "as" ? "as" : "en";
   const load = useCallback(async () => {
     try {
@@ -686,6 +701,13 @@ export function StudentYou({
       setHistory(await api("/mocks/history", undefined, token));
     } catch {
       setHistory([]);
+    }
+    try {
+      const page = await api<{ data: Array<{ until: string; revokedAt: string | null }> }>("/me/grants", undefined, token);
+      const live = page.data.find((row) => !row.revokedAt && new Date(row.until) >= new Date());
+      setUntil(live?.until ?? null);
+    } catch {
+      // Keep the access card already on screen if a refresh fails.
     }
   }, [token]);
   useEffect(() => {
@@ -722,14 +744,112 @@ export function StudentYou({
           <Text style={styles.planChipText}>{me?.plan === "paid" ? "Paid" : "Free"}</Text>
         </View>
       </View>
-      {billing?.next ? (
-        <View style={[styles.card, { marginTop: 12 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.otherTitle}>Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}</Text>
-            <Text style={styles.meta}>Due {dueLabel(billing.next.dueDate)}</Text>
-          </View>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>{t(lang as Lang, "results")}</Text>
+      <View style={[styles.card, { flexDirection: "column", alignItems: "stretch" }]}>
+        {history.length === 0 ? (
+          <Text style={styles.meta}>{t(lang as Lang, "noResults")}</Text>
+        ) : (
+          <>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, height: 120 }}>
+              {history.map((row, index) => {
+                const pct = row.percent ?? 0;
+                return (
+                  <View key={row.attemptId} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: "100%", gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: colors.ink }}>{row.percent != null ? `${row.percent}%` : row.score}</Text>
+                    <View
+                      style={{
+                        width: "100%",
+                        maxWidth: 46,
+                        height: Math.max(8, (Math.max(pct, 4) / 100) * 72),
+                        backgroundColor: index === history.length - 1 ? colors.blue : colors.blueL,
+                        borderRadius: 8,
+                      }}
+                    />
+                    <Text style={[styles.meta, { textAlign: "center" }]} numberOfLines={2}>
+                      {row.title}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+            {history[history.length - 1]?.rank != null ? (
+              <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line2 }}>
+                <Text style={styles.meta}>Latest rank</Text>
+                <Text style={styles.otherTitle}>#{history[history.length - 1].rank}</Text>
+              </View>
+            ) : null}
+          </>
+        )}
+      </View>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>Access</Text>
+      <View style={[styles.card, { flexDirection: "column", alignItems: "stretch" }]}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={styles.otherTitle}>{billing?.batchName ?? (me?.plan === "paid" ? "Paid batch" : "Free")}</Text>
+          {until ? (
+            <View style={styles.planChip}>
+              <Text style={styles.planChipText}>
+                {Math.max(
+                  0,
+                  Math.round(
+                    (new Date(`${new Date(until).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T00:00:00+05:30`).getTime() -
+                      new Date(`${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T00:00:00+05:30`).getTime()) /
+                      86400000,
+                  ),
+                )}{" "}
+                days left
+              </Text>
+            </View>
+          ) : null}
         </View>
-      ) : null}
+        <Text style={styles.meta}>
+          {until
+            ? `Valid till ${new Date(until).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`
+            : "No live grant yet"}
+        </Text>
+      </View>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>{t(lang as Lang, "instalments")}</Text>
+      <View style={[styles.card, { flexDirection: "column", alignItems: "stretch", paddingVertical: 4 }]}>
+        {(billing?.instalments ?? []).length === 0 ? (
+          <Text style={[styles.meta, { paddingVertical: 10 }]}>{t(lang as Lang, "noInstalments")}</Text>
+        ) : (
+          (billing?.instalments ?? []).map((row, index) => (
+            <View
+              key={row.id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                paddingVertical: 12,
+                borderTopWidth: index ? 1 : 0,
+                borderTopColor: colors.line2,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.otherTitle}>₹{row.amount.toLocaleString("en-IN")}</Text>
+                <Text style={styles.meta}>
+                  Instalment {index + 1} · {dueLabel(row.dueDate)}
+                </Text>
+              </View>
+              {row.status === "paid" ? (
+                <Text style={{ color: colors.green, fontWeight: "800", fontSize: 12 }}>Paid</Text>
+              ) : (
+                <Pressable
+                  style={styles.payBtn}
+                  onPress={async () => {
+                    const link = await api<{ url: string }>(
+                      "/me/billing/pay",
+                      { method: "POST", body: JSON.stringify({ instalmentId: row.id }) },
+                      token,
+                    );
+                    await Linking.openURL(rewriteLocalApiUrl(link.url));
+                  }}
+                >
+                  <Text style={styles.payBtnText}>Pay now</Text>
+                </Pressable>
+              )}
+            </View>
+          ))
+        )}
+      </View>
       <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
         <Text style={styles.otherTitle}>{t(lang as Lang, "language")}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
@@ -747,41 +867,6 @@ export function StudentYou({
             </Pressable>
           ))}
         </View>
-      </View>
-      <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
-        <Text style={styles.otherTitle}>{t(lang as Lang, "results")}</Text>
-        {history.length === 0 ? (
-          <Text style={styles.meta}>{t(lang as Lang, "noResults")}</Text>
-        ) : (
-          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: 72, marginTop: 10 }}>
-            {history.map((row) => {
-              const max = Math.max(1, ...history.map((item) => item.score));
-              return (
-                <View
-                  key={row.attemptId}
-                  style={{
-                    flex: 1,
-                    height: Math.max(8, (row.score / max) * 64),
-                    backgroundColor: colors.blue,
-                    borderRadius: 6,
-                  }}
-                />
-              );
-            })}
-          </View>
-        )}
-      </View>
-      <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
-        <Text style={styles.otherTitle}>{t(lang as Lang, "instalments")}</Text>
-        {(billing?.instalments ?? []).length === 0 ? (
-          <Text style={styles.meta}>{t(lang as Lang, "noInstalments")}</Text>
-        ) : (
-          (billing?.instalments ?? []).map((row) => (
-            <Text key={row.id} style={styles.meta}>
-              ₹{row.amount.toLocaleString("en-IN")} · {dueLabel(row.dueDate)} · {row.status}
-            </Text>
-          ))
-        )}
       </View>
       <Pressable style={styles.logoutBtn} onPress={() => void onSignOut()}>
         <Text style={styles.logoutBtnText}>Log out</Text>
@@ -1035,8 +1120,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
+  heroChips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 16 },
   batchChip: {
-    alignSelf: "flex-start",
     backgroundColor: colors.blueL,
     borderRadius: 999,
     paddingHorizontal: 12,
@@ -1045,7 +1130,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginBottom: 16,
   },
   batchChipText: { color: "#17457F", fontSize: 12.5, fontWeight: "700" },
   lbl: {
@@ -1097,6 +1181,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 14,
     minHeight: 112,
+    gap: 10,
     justifyContent: "space-between",
     shadowColor: "#1756A0",
     shadowOpacity: 0.08,

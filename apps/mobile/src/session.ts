@@ -5,6 +5,13 @@ const ACCESS = "scordemy.access";
 const REFRESH = "scordemy.refresh";
 const DEVICE = "scordemy.device";
 
+/** Latest access token. Screens hold the one from sign-in, which is renewed here. */
+let current: string | null = null;
+
+export function currentAccessToken() {
+  return current;
+}
+
 async function readItem(key: string) {
   if (Platform.OS === "web") return globalThis.localStorage?.getItem(key) ?? null;
   return SecureStore.getItemAsync(key);
@@ -35,12 +42,14 @@ export async function deviceFingerprint(): Promise<string> {
 }
 
 export async function saveSession(accessToken: string, refreshToken: string) {
+  current = accessToken;
   await writeItem(ACCESS, accessToken);
   await writeItem(REFRESH, refreshToken);
 }
 
 export async function readAccessToken() {
-  return readItem(ACCESS);
+  current = await readItem(ACCESS);
+  return current;
 }
 
 export async function readRefreshToken() {
@@ -48,6 +57,7 @@ export async function readRefreshToken() {
 }
 
 export async function clearSession() {
+  current = null;
   await deleteItem(ACCESS);
   await deleteItem(REFRESH);
 }
