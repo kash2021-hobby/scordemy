@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AccessModule } from "./access/access.module";
 import { AuditModule } from "./audit/audit.module";
+import { CatalogModule } from "./catalog/catalog.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { AuthModule } from "./auth/auth.module";
 import { EventsModule } from "./events/events.module";
@@ -25,6 +26,7 @@ import { TimelineModule } from "./timeline/timeline.module";
     AccessModule,
     FilesModule,
     GkModule,
+    CatalogModule,
     TimelineModule,
     ScheduleModule,
     StudentsModule,

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { api, peekApi } from "../../../lib/api";
 import { useEffect, useState } from "react";
 
@@ -35,7 +36,7 @@ export default function MocksPage() {
       <div className="adm-h">
         <div>
           <h4>Mocks</h4>
-          <div className="sub">Released tests on the batch timeline. AI mock creation opens in a later phase.</div>
+          <div className="sub">Add a mock from the course timeline, then write its questions here</div>
         </div>
       </div>
       {error ? <p style={{ color: "#ce3f45", fontSize: 12 }}>{error}</p> : null}
@@ -53,6 +54,7 @@ export default function MocksPage() {
                 <th>Duration</th>
                 <th>Pass mark</th>
                 <th>Status</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -62,10 +64,15 @@ export default function MocksPage() {
                     <b>{row.title}</b>
                   </td>
                   <td>{row.general ? "Weekly general" : (row.courseName ?? "—")}</td>
-                  <td>{row.questionCount}</td>
+                  <td>{row.questionCount || <span className="tinychip a">None yet</span>}</td>
                   <td>{row.minutes} min</td>
                   <td>{row.passMark == null ? "—" : `${row.passMark}%`}</td>
                   <td>{PHASE[row.phase]}</td>
+                  <td>
+                    <Link className="grant-btn" href={`/admin/mocks/${row.id}`}>
+                      {row.questionCount ? "Questions" : "Add questions"}
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>

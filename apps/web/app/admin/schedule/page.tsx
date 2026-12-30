@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, peekApi } from "../../../lib/api";
-import { sampleIds } from "../../../lib/types";
 
-type Course = { id: string; name: string };
+type Course = { id: string; name: string; batchId: string };
+type Catalog = { courses: Course[]; batches: Array<{ id: string; name: string }> };
 type Teacher = { id: string; name: string | null; phone: string };
 type EventRow = {
   id: string;
@@ -57,15 +57,15 @@ export default function SchedulePage() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [events, setEvents] = useState<EventRow[]>([]);
   const [allEvents, setAllEvents] = useState<EventRow[]>(() => peekApi<EventRow[]>("/admin/schedule") ?? []);
-  const [courses, setCourses] = useState<Course[]>(
-    () => peekApi<{ courses: Course[] }>("/admin/catalog")?.courses ?? [],
+  const [catalog, setCatalog] = useState<Catalog>(
+    () => peekApi<Catalog>("/admin/catalog") ?? { courses: [], batches: [] },
   );
   const [teachers, setTeachers] = useState<Teacher[]>(
     () => peekApi<{ data: Teacher[] }>("/admin/staff?role=teacher&pageSize=50")?.data ?? [],
   );
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"class" | "session">("class");
-  const [courseId, setCourseId] = useState<string>(sampleIds.courseId);
+  const [courseId, setCourseId] = useState("");
   const [teacherId, setTeacherId] = useState("");
   const [title, setTitle] = useState("Video 5 · Human Body Systems");
   const [startsAt, setStartsAt] = useState("2026-12-21T17:00");
@@ -77,18 +77,18 @@ export default function SchedulePage() {
   async function load() {
     const from = new Date(`${isoDay(weekStart)}T00:00:00+05:30`).toISOString();
     const to = new Date(`${isoDay(addDays(weekStart, 7))}T00:00:00+05:30`).toISOString();
-    const [rows, every, catalog, staff] = await Promise.all([
+    const [rows, every, nextCatalog, staff] = await Promise.all([
       api<EventRow[]>(`/admin/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
       api<EventRow[]>("/admin/schedule"),
-      api<{ courses: Course[] }>("/admin/catalog"),
+      api<Catalog>("/admin/catalog"),
       api<{ data: Teacher[] }>("/admin/staff?role=teacher&pageSize=50"),
     ]);
     setEvents(rows);
     setAllEvents(every);
-    setCourses(catalog.courses);
+    setCatalog(nextCatalog);
     setTeachers(staff.data);
     if (!teacherId && staff.data[0]) setTeacherId(staff.data[0].id);
-    if (!courseId && catalog.courses[0]) setCourseId(catalog.courses[0].id);
+    if (!courseId && nextCatalog.courses[0]) setCourseId(nextCatalog.courses[0].id);
   }
 
   useEffect(() => {
@@ -209,9 +209,9 @@ export default function SchedulePage() {
             <div className="fieldrow">
               <span>Course</span>
               <select className="field" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
-                {courses.map((course) => (
+                {catalog.courses.map((course) => (
                   <option key={course.id} value={course.id}>
-                    {course.name}
+                    {course.name} · {catalog.batches.find((batch) => batch.id === course.batchId)?.name ?? "Batch"}
                   </option>
                 ))}
               </select>
@@ -251,7 +251,7 @@ export default function SchedulePage() {
                 <button className="export-btn" type="button" onClick={() => setOpen(false)}>
                   Cancel
                 </button>
-                <button className="grant-btn" type="submit" disabled={clash || !teacherId}>
+                <button className="grant-btn" type="submit" disabled={clash || !teacherId || !courseId}>
                   Save
                 </button>
               </span>

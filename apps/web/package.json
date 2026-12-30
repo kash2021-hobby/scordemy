@@ -6,7 +6,9 @@
     "dev": "next dev --port 3000 --turbopack",
     "build": "next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint",
+    "test": "tsx --test lib/i18n.test.ts"
   },
   "dependencies": {
     "next": "^15.5.4",
@@ -17,6 +19,10 @@
     "@types/node": "^22.17.2",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
-    "typescript": "^5.9.2"
+    "eslint": "^9.39.4",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.79.0"
   }
 }

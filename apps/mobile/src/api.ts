@@ -2,6 +2,8 @@ import type { ApiErrorBody } from "./types";
 import Constants from "expo-constants";
 import { clearSession, currentAccessToken, readRefreshToken, saveSession } from "./session";
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 function isLoopback(url: string) {
   return /:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url);
 }
@@ -30,10 +32,20 @@ export function onSessionExpired(listener: (() => void) | null) {
 
 async function send(path: string, init: RequestInit | undefined, headers: Headers) {
   const base = apiBase();
+  // Android waits forever on a stalled mobile connection.
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(`${base}${path}`, { ...init, headers });
+    return await fetch(`${base}${path}`, { ...init, headers, signal: stalled.signal });
   } catch {
-    throw new Error(`Could not reach the server at ${base}. Keep the phone on the same Wi-Fi as this computer.`);
+    if (stalled.signal.aborted) throw new Error("The connection is too slow. Try again.");
+    throw new Error(
+      __DEV__
+        ? `Could not reach the server at ${base}. Keep the phone on the same Wi-Fi as this computer.`
+        : "No connection. Check your internet and try again.",
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
 

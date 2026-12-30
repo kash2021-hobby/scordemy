@@ -67,7 +67,13 @@ export default function AccessPage() {
     }
   }
 
-  const scopes = scopeType === "batch" ? catalog.batches : catalog.courses;
+  const scopes =
+    scopeType === "batch"
+      ? catalog.batches
+      : catalog.courses.map((course) => ({
+          id: course.id,
+          name: `${course.name} · ${catalog.batches.find((batch) => batch.id === course.batchId)?.name ?? "Batch"}`,
+        }));
 
   return (
     <>
