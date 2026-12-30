@@ -1,4 +1,6 @@
 import { colors } from "./tokens";
+import type { I18nKey } from "./i18n";
+import { useI18n } from "./i18n-context";
 import { Icon, type IconName } from "./icons";
 import { Text } from "./type";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -6,16 +8,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type StudentTab = "home" | "journey" | "gk" | "mocks" | "you";
 
-const TABS: Array<{ id: StudentTab; label: string; icon: IconName }> = [
-  { id: "home", label: "Home", icon: "home" },
-  { id: "journey", label: "Journey", icon: "route" },
-  { id: "gk", label: "GK", icon: "book" },
-  { id: "mocks", label: "Mocks", icon: "clip" },
-  { id: "you", label: "You", icon: "user" },
+const TABS: Array<{ id: StudentTab; label: I18nKey; icon: IconName }> = [
+  { id: "home", label: "navHome", icon: "home" },
+  { id: "journey", label: "navJourney", icon: "route" },
+  { id: "gk", label: "navGkShort", icon: "book" },
+  { id: "mocks", label: "navMocksShort", icon: "clip" },
+  { id: "you", label: "navYou", icon: "user" },
 ];
 
 export function TabBar({ tab, onTab }: { tab: StudentTab; onTab: (tab: StudentTab) => void }) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   return (
     <View style={[styles.bar, { marginBottom: Math.max(insets.bottom, 14) }]}>
       {TABS.map((item) => {
@@ -23,7 +26,7 @@ export function TabBar({ tab, onTab }: { tab: StudentTab; onTab: (tab: StudentTa
         return (
           <Pressable key={item.id} onPress={() => onTab(item.id)} style={[styles.item, on ? styles.on : null]}>
             <Icon name={item.icon} size={21} color={on ? colors.blue : colors.mut2} stroke={on ? 2.4 : 2} />
-            <Text style={[styles.label, on ? styles.onText : null]}>{item.label}</Text>
+            <Text style={[styles.label, on ? styles.onText : null]}>{t(item.label)}</Text>
           </Pressable>
         );
       })}

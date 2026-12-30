@@ -1,8 +1,10 @@
 "use client";
 
 import { api, logout, peekApi, readCachedMe } from "../../../lib/api";
+import { fullDay, shortDay } from "../../../lib/i18n";
 import { useI18n } from "../../../lib/i18n-context";
-import { type Billing, type Me, dueLabel, firstName, initial } from "../../../lib/student";
+import { loginPathHere } from "../../../lib/links";
+import { type Billing, type Me, firstName, initial } from "../../../lib/student";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -44,7 +46,7 @@ export default function StudentYouPage() {
         if (user.role !== "student") router.replace("/");
         else setMe(user);
       })
-      .catch(() => router.replace("/"));
+      .catch(() => router.replace(loginPathHere()));
     api<Billing>("/me/billing")
       .then(setBilling)
       .catch(() => undefined);
@@ -120,7 +122,7 @@ export default function StudentYouPage() {
             </div>
             {history[history.length - 1]?.rank != null ? (
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, paddingTop: 10, borderTop: "1px solid #ebf3f9", fontSize: 13 }}>
-                <span style={{ color: "#5b6b7e" }}>Latest rank</span>
+                <span style={{ color: "#5b6b7e" }}>{t("latestRank")}</span>
                 <b>#{history[history.length - 1].rank}</b>
               </div>
             ) : null}
@@ -128,7 +130,7 @@ export default function StudentYouPage() {
         )}
       </div>
       <div className="stu-sec">
-        <h3>Access</h3>
+        <h3>{t("access")}</h3>
       </div>
       <div className="stu-card" style={{ padding: 16, marginBottom: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -141,8 +143,8 @@ export default function StudentYouPage() {
         </div>
         <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 6 }}>
           {until
-            ? `${t("accessUntil")} ${new Date(until).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`
-            : "No live grant yet"}
+            ? `${t("accessUntil")} ${fullDay(lang, until)}`
+            : t("noGrant")}
         </div>
       </div>
       <div className="stu-sec">
@@ -157,11 +159,11 @@ export default function StudentYouPage() {
               <div>
                 <b style={{ fontSize: 14 }}>₹{row.amount.toLocaleString("en-IN")}</b>
                 <div style={{ fontSize: 12, color: "#5b6b7e" }}>
-                  Instalment {index + 1} · {dueLabel(row.dueDate)}
+                  {t("instalmentN", { n: index + 1 })} · {shortDay(lang, row.dueDate)}
                 </div>
               </div>
               {row.status === "paid" ? (
-                <span style={{ fontSize: 12, fontWeight: 800, color: "#0f7f4b" }}>Paid</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#0f7f4b" }}>{t("paid")}</span>
               ) : (
                 <button
                   type="button"
@@ -183,7 +185,7 @@ export default function StudentYouPage() {
                     fontSize: 12.5,
                   }}
                 >
-                  Pay now
+                  {t("payNow")}
                 </button>
               )}
             </div>

@@ -40,6 +40,7 @@ async function main() {
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      home_items,
       replan_activations,
       study_pauses,
       coin_ledger,
@@ -424,6 +425,53 @@ async function main() {
       { id: instalmentIds[2], userId: paidStudentId, batchId: sampleIds.batchId, amount: 1000, dueDate: new Date("2027-01-05"), status: "due" },
       { id: instalmentIds[3], userId: paidStudentId, batchId: sampleIds.batchId, amount: 1000, dueDate: new Date("2027-02-05"), status: "due" },
       { id: instalmentIds[4], userId: paidStudentId, batchId: sampleIds.batchId, amount: 999, dueDate: new Date("2027-03-05"), status: "due" },
+    ],
+  });
+
+  // Sample Home cards. The admin screen that edits these is B11.
+  await prisma.homeItem.createMany({
+    data: [
+      {
+        kind: "promo",
+        title: "ADRE 3.0 · Batch II",
+        sub: "Classes, notes and mock tests in one place",
+        kicker: "Sample",
+        meta: "Assamese and English",
+        theme: "blue",
+        link: "/student/batch",
+        position: 1,
+        live: true,
+      },
+      {
+        kind: "promo",
+        title: "Motion & Energy mock",
+        sub: "5 questions · 30 minutes",
+        kicker: "Sample",
+        meta: "Open now",
+        theme: "mint",
+        link: `/student/mocks?mock=${mockId}`,
+        position: 2,
+        live: true,
+      },
+      {
+        kind: "trending",
+        title: "General Science",
+        titleAs: "সাধাৰণ বিজ্ঞান",
+        meta: "2 videos",
+        theme: "sky",
+        link: `/student/batch?courseId=${sampleIds.courseId}`,
+        position: 1,
+        live: true,
+      },
+      {
+        kind: "trending",
+        title: "The Scordemy CA Book",
+        meta: "GK & CA",
+        theme: "indigo",
+        link: "/student/gk",
+        position: 2,
+        live: true,
+      },
     ],
   });
 

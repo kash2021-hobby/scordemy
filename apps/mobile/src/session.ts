@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 const ACCESS = "scordemy.access";
 const REFRESH = "scordemy.refresh";
 const DEVICE = "scordemy.device";
+const LANG = "scordemy.lang";
 
 /** Latest access token. Screens hold the one from sign-in, which is renewed here. */
 let current: string | null = null;
@@ -50,6 +51,14 @@ export async function saveSession(accessToken: string, refreshToken: string) {
 export async function readAccessToken() {
   current = await readItem(ACCESS);
   return current;
+}
+
+export async function readLang(): Promise<"en" | "as"> {
+  return (await readItem(LANG)) === "as" ? "as" : "en";
+}
+
+export async function saveLang(lang: "en" | "as") {
+  await writeItem(LANG, lang);
 }
 
 export async function readRefreshToken() {

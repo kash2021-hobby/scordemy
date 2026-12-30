@@ -1,18 +1,20 @@
 "use client";
 
 import { YoutubePlayer } from "../../../components/youtube-player";
+import { useI18n } from "../../../lib/i18n-context";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 function WatchInner() {
   const params = useSearchParams();
+  const { t } = useI18n();
   const courseId = params.get("courseId") ?? "";
   const videoId = params.get("videoId") ?? "";
   if (!courseId || !videoId) {
     return (
       <p style={{ color: "#5b6b7e", fontSize: 14 }}>
-        Open a video from <Link href="/student/batch">My batch</Link>.
+        {t("openVideoFrom")} <Link href="/student/batch">{t("myBatch")}</Link>
       </p>
     );
   }
@@ -21,7 +23,7 @@ function WatchInner() {
 
 export default function StudentWatchPage() {
   return (
-    <Suspense fallback={<p style={{ color: "#5b6b7e" }}>Loading player…</p>}>
+    <Suspense fallback={null}>
       <WatchInner />
     </Suspense>
   );

@@ -1,9 +1,15 @@
 "use client";
 
 import { Icon } from "../../../components/icons";
+import { PdfPages } from "../../../components/pdf-pages";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../lib/api";
+import { errorText } from "../../../lib/i18n";
+import { useI18n } from "../../../lib/i18n-context";
+import { loginPathHere } from "../../../lib/links";
+import { pageReporter } from "../../../lib/page-reporter";
+import type { GkChapter } from "../../../lib/student";
 
 type Me = { phone: string; role: string };
 
@@ -19,12 +25,13 @@ function stampDate(at: Date) {
 function NotesReader() {
   const router = useRouter();
   const params = useSearchParams();
+  const { lang, t } = useI18n();
   const fileId = params.get("fileId") ?? "";
-  const title = params.get("title") ?? "Notes";
+  const title = params.get("title") ?? t("notes");
   const pages = Number(params.get("pages") ?? "0");
   const [phone, setPhone] = useState("");
-  const [src, setSrc] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<ArrayBuffer | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const label = useMemo(() => (phone ? `${phone} · ${stampDate(new Date())}` : ""), [phone]);
 
@@ -34,51 +41,81 @@ function NotesReader() {
         if (user.role !== "student") router.replace("/");
         setPhone(user.phone);
       })
-      .catch(() => router.replace("/"));
+      .catch(() => router.replace(loginPathHere()));
   }, [router]);
 
+  // A GK chapter remembers how far it was read. Course notes have no such record.
+  const reporter = useRef<ReturnType<typeof pageReporter> | null>(null);
+  const openPage = useRef(0);
   useEffect(() => {
-    if (!fileId) {
-      setError("Notes file is missing.");
-      return;
-    }
-    let objectUrl: string | null = null;
+    let cancelled = false;
+    openPage.current = 0;
+    api<GkChapter[]>("/gk")
+      .then((chapters) => {
+        const chapter = chapters.find((row) => row.pdfId === fileId);
+        if (cancelled || !chapter) return;
+        reporter.current = pageReporter((page) =>
+          api(`/gk/${chapter.id}/pages`, { method: "POST", body: JSON.stringify({ page }) }),
+        );
+        if (openPage.current > 0) reporter.current.reached(openPage.current);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      reporter.current = null;
+    };
+  }, [fileId]);
+  const onPage = useCallback((page: number) => {
+    openPage.current = Math.max(openPage.current, page);
+    reporter.current?.reached(page);
+  }, []);
+
+  useEffect(() => {
+    if (!fileId) return;
     let cancelled = false;
     api<{ url: string }>(`/files/${fileId}/url`, { method: "POST", body: JSON.stringify({}) })
       .then(async (signed) => {
         const response = await fetch(signed.url);
         if (!response.ok) throw new Error("This file link has expired.");
-        const blob = await response.blob();
-        objectUrl = URL.createObjectURL(blob);
-        if (!cancelled) setSrc(objectUrl);
+        const bytes = await response.arrayBuffer();
+        if (!cancelled) setData(bytes);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not open notes");
+        if (!cancelled) setError(err ?? true);
       });
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setData(null);
     };
   }, [fileId]);
 
-  async function download() {
-    if (!src) return;
+  const problem = !fileId ? t("notesMissing") : error ? errorText(lang, error, "notesFailed") : null;
+
+  function download() {
+    if (!data) return;
+    const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
     const link = document.createElement("a");
-    link.href = src;
+    link.href = url;
     link.download = `${title}.pdf`;
     link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async function back() {
+    await reporter.current?.settled();
+    router.back();
   }
 
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-        <button type="button" onClick={() => router.back()} style={{ border: 0, background: "transparent", padding: 0 }}>
+        <button type="button" aria-label={t("back")} onClick={() => void back()} style={{ border: 0, background: "transparent", padding: 0 }}>
           <Icon name="chevL" size={18} stroke={2.4} />
         </button>
         <h1 className="stu-h" style={{ margin: 0, flex: 1 }}>
           {title}
         </h1>
-        <button type="button" onClick={() => void download()} style={{ border: 0, background: "transparent", padding: 0 }}>
+        <button type="button" aria-label={t("download")} onClick={download} style={{ border: 0, background: "transparent", padding: 0 }}>
           <Icon name="down" size={18} />
         </button>
       </div>
@@ -117,21 +154,18 @@ function NotesReader() {
               textTransform: "uppercase",
             }}
           >
-            {pages ? `Page sheet · ${pages} pages` : "Watermarked notes"}
+            {pages ? t("pageSheet", { n: pages }) : t("watermarked")}
           </div>
           <div style={{ fontSize: 18, fontWeight: 800, margin: "6px 0 12px" }}>{title}</div>
-          {error ? <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p> : null}
-          {src ? (
-            <iframe
-              title={title}
-              src={src}
-              style={{ flex: 1, width: "100%", border: 0, minHeight: 420, background: "#fff" }}
-            />
-          ) : !error ? (
-            <p style={{ fontSize: 14, color: "#5b6b7e", marginTop: 12 }}>Opening notes…</p>
+          {problem ? <p style={{ color: "#ce3f45", fontSize: 14 }}>{problem}</p> : null}
+          {data && !error ? (
+            <PdfPages data={data} onPage={onPage} onFail={setError} />
+          ) : !problem ? (
+            <p style={{ fontSize: 14, color: "#5b6b7e", marginTop: 12 }}>{t("openingNotes")}</p>
           ) : null}
           <div style={{ fontSize: 13, color: "#5b6b7e", textAlign: "center", marginTop: 12 }}>
-            {pages ? `${pages} pages · ` : ""}Your number is printed on each page
+            {pages ? `${t("pagesCount", { n: pages })} · ` : ""}
+            {t("numberPrinted")}
           </div>
         </div>
       </div>

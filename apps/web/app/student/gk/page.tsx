@@ -2,12 +2,15 @@
 
 import { Icon } from "../../../components/icons";
 import { api, peekApi } from "../../../lib/api";
-import { type GkChapter, gkDay, gkMonth } from "../../../lib/student";
+import { dayNumber, monthYear, shortMonth } from "../../../lib/i18n";
+import { useI18n } from "../../../lib/i18n-context";
+import type { GkChapter } from "../../../lib/student";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 export default function StudentGkPage() {
   const router = useRouter();
+  const { lang, t } = useI18n();
   const [gk, setGk] = useState<GkChapter[]>(() => peekApi<GkChapter[]>("/gk") ?? []);
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
@@ -34,7 +37,7 @@ export default function StudentGkPage() {
 
   const allTags = useMemo(() => {
     const seen = new Set<string>();
-    for (const chapter of gk) for (const t of chapter.tags ?? []) seen.add(t);
+    for (const chapter of gk) for (const name of chapter.tags ?? []) seen.add(name);
     return [...seen];
   }, [gk]);
 
@@ -45,13 +48,13 @@ export default function StudentGkPage() {
   const byMonth = useMemo(() => {
     const groups = new Map<string, GkChapter[]>();
     for (const chapter of visible) {
-      const label = gkMonth(chapter.date);
+      const label = monthYear(lang, chapter.date);
       const list = groups.get(label);
       if (list) list.push(chapter);
       else groups.set(label, [chapter]);
     }
     return [...groups.entries()];
-  }, [visible]);
+  }, [visible, lang]);
 
   async function markRead(chapter: GkChapter) {
     setMarking(chapter.id);
@@ -77,13 +80,13 @@ export default function StudentGkPage() {
 
   return (
     <>
-      <h1 className="stu-h">GK & CA</h1>
+      <h1 className="stu-h">{t("navGk")}</h1>
       <div className="stu-gk-hero">
         <div className="stu-gk-book" />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>The Scordemy CA Book</div>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>{t("caBook")}</div>
           <div style={{ fontSize: 13, color: "rgba(255,255,255,.82)", marginTop: 4 }}>
-            {gk.length} {gk.length === 1 ? "chapter" : "chapters"} · {pages} pages · a new chapter every morning
+            {t(gk.length === 1 ? "chapterOne" : "chapterMany", { n: gk.length })} · {t("pagesCount", { n: pages })} · {t("newEveryMorning")}
           </div>
           <div className="bar" style={{ marginTop: 10, height: 4, background: "rgba(255,255,255,.22)" }}>
             <i style={{ width: `${gk.length ? Math.round((readCount / gk.length) * 100) : 0}%`, background: "#e9a020" }} />
@@ -95,7 +98,8 @@ export default function StudentGkPage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search chapters and tags…"
+            placeholder={t("searchGk")}
+            aria-label={t("searchGk")}
             style={{
               flex: 1,
               height: 34,
@@ -109,23 +113,23 @@ export default function StudentGkPage() {
         </div>
         {allTags.length > 0 ? (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {allTags.map((t) => (
+            {allTags.map((name) => (
               <button
-                key={t}
+                key={name}
                 type="button"
-                onClick={() => setTag(tag === t ? "" : t)}
+                onClick={() => setTag(tag === name ? "" : name)}
                 style={{
                   height: 24,
                   padding: "0 10px",
                   borderRadius: 999,
-                  border: `1.5px solid ${tag === t ? "#1b60d8" : "#d7e2ec"}`,
-                  background: tag === t ? "#e3eefd" : "#fff",
-                  color: tag === t ? "#1b60d8" : "#5b6b7e",
+                  border: `1.5px solid ${tag === name ? "#1b60d8" : "#d7e2ec"}`,
+                  background: tag === name ? "#e3eefd" : "#fff",
+                  color: tag === name ? "#1b60d8" : "#5b6b7e",
                   fontSize: 12,
                   fontWeight: 700,
                 }}
               >
-                {t}
+                {name}
               </button>
             ))}
           </div>
@@ -134,12 +138,12 @@ export default function StudentGkPage() {
 
       {gk.length === 0 ? (
         <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
-          No chapter is open for you yet.
+          {t("noGk")}
         </div>
       ) : null}
       {gk.length > 0 && visible.length === 0 ? (
         <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
-          Nothing matches your search.
+          {t("noMatch")}
         </div>
       ) : null}
 
@@ -149,7 +153,7 @@ export default function StudentGkPage() {
             {month}
           </div>
           {chapters.map((chapter) => {
-            const stamp = gkDay(chapter.date);
+            const stamp = { d: dayNumber(chapter.date), m: shortMonth(lang, chapter.date).toUpperCase() };
             const isRead = Boolean(chapter.read);
             const pct = chapter.pages > 0 ? Math.min(100, Math.round(((chapter.maxPage ?? 0) / chapter.pages) * 100)) : 0;
             return (
@@ -175,14 +179,15 @@ export default function StudentGkPage() {
                     <span style={{ textDecoration: isRead ? "line-through" : "none" }}>{chapter.title}</span>
                   </div>
                   <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>
-                    {chapter.pages} pages{chapter.tags?.length ? ` · ${chapter.tags.join(" · ")}` : ""}
+                    {t("pagesCount", { n: chapter.pages })}
+                    {chapter.tags?.length ? ` · ${chapter.tags.join(" · ")}` : ""}
                   </div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
                     <div className="bar" style={{ flex: 1, height: 4 }}>
                       <i style={{ width: `${isRead ? 100 : pct}%`, background: isRead ? "#0f7f4b" : "#1b60d8" }} />
                     </div>
                     <span style={{ fontSize: 11, color: "#5b6b7e", fontWeight: 700 }}>
-                      {isRead ? "Read" : `${pct}% read`}
+                      {isRead ? t("read") : t("percentRead", { n: pct })}
                     </span>
                   </div>
                 </div>
@@ -201,7 +206,7 @@ export default function StudentGkPage() {
                       fontSize: 12,
                     }}
                   >
-                    {isRead ? "Review" : "Open"}
+                    {isRead ? t("review") : t("open")}
                   </button>
                   {!isRead ? (
                     <button
@@ -219,7 +224,7 @@ export default function StudentGkPage() {
                         fontSize: 11.5,
                       }}
                     >
-                      Mark as read
+                      {t("markRead")}
                     </button>
                   ) : null}
                 </div>

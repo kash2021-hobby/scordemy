@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { grantAllows } from "./access.logic";
+import { coursesWithAccess, defaultCourseId } from "./my-courses.logic";
 
 @Injectable()
 export class AccessService {
@@ -33,6 +34,39 @@ export class AccessService {
       select: { until: true, revokedAt: true },
     });
     return grants.some((grant) => !grant.revokedAt && grant.until.getTime() >= now.getTime());
+  }
+
+  /** Every course the user can open now, and which one to open first. */
+  async coursesForUser(userId: string, now = new Date()) {
+    const grants = await this.prisma.accessGrant.findMany({
+      where: { userId, revokedAt: null, until: { gte: now } },
+      select: { scopeType: true, scopeId: true, until: true, revokedAt: true },
+    });
+    if (grants.length === 0) return { defaultCourseId: null, courses: [] };
+    const scopeIds = grants.map((grant) => grant.scopeId);
+    const [rows, lastWatched] = await Promise.all([
+      this.prisma.course.findMany({
+        where: { OR: [{ id: { in: scopeIds } }, { batchId: { in: scopeIds } }] },
+        orderBy: [{ batch: { name: "asc" } }, { name: "asc" }],
+        select: { id: true, name: true, nameAs: true, batchId: true, batch: { select: { name: true } } },
+      }),
+      this.prisma.videoProgress.findFirst({
+        where: { userId },
+        orderBy: { updatedAt: "desc" },
+        select: { video: { select: { courseId: true } } },
+      }),
+    ]);
+    const courses = coursesWithAccess(rows, grants, now);
+    return {
+      defaultCourseId: defaultCourseId(courses, lastWatched?.video.courseId ?? null),
+      courses: courses.map((course) => ({
+        id: course.id,
+        name: course.name,
+        nameAs: course.nameAs,
+        batchId: course.batchId,
+        batchName: course.batch.name,
+      })),
+    };
   }
 
   async courseForStudent(courseId: string) {

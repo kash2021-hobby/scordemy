@@ -4,6 +4,8 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-nati
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "./api";
+import { errorText, type I18nKey } from "./i18n";
+import { useI18n } from "./i18n-context";
 import { Icon } from "./icons";
 import { PullRefresh, usePullRefresh } from "./refresh";
 import { useSecureScreen } from "./secure-screen";
@@ -63,10 +65,10 @@ type MockResult = {
   };
 };
 
-const PHASE: Record<MockListItem["phase"], { color: string; label: string }> = {
-  "not-open": { color: colors.mut, label: "Not open yet" },
-  open: { color: colors.green, label: "Open now" },
-  closed: { color: colors.red, label: "Closed" },
+const PHASE: Record<MockListItem["phase"], { color: string; label: I18nKey }> = {
+  "not-open": { color: colors.mut, label: "notOpenYet" },
+  open: { color: colors.green, label: "openNow" },
+  closed: { color: colors.red, label: "closed" },
 };
 
 function isStart(value: MockStart | MockResult): value is MockStart {
@@ -75,13 +77,20 @@ function isStart(value: MockStart | MockResult): value is MockStart {
 
 export function StudentMocks({
   token,
+  linkedMockId,
+  onLinkUsed,
   onTestChange,
 }: {
   token: string;
+  /** A test to open straight away, from a link or a timeline row. */
+  linkedMockId: string | null;
+  onLinkUsed: () => void;
   /** True while a test is running, so the shell can hide the tab bar. */
   onTestChange: (running: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { lang, t } = useI18n();
+  const [loaded, setLoaded] = useState(false);
   const [course, setCourse] = useState<MockListItem[]>([]);
   const [general, setGeneral] = useState<MockListItem[]>([]);
   const [active, setActive] = useState<MockStart | null>(null);
@@ -98,6 +107,7 @@ export function StudentMocks({
       ]);
       setCourse(nextCourse);
       setGeneral(nextGeneral);
+      setLoaded(true);
     } catch {
       // Keep the last list if a refresh fails.
     }
@@ -107,6 +117,16 @@ export function StudentMocks({
     void load();
   }, [load]);
   const { refreshing, onRefresh } = usePullRefresh(load);
+
+  useEffect(() => {
+    if (!linkedMockId || !loaded) return;
+    onLinkUsed();
+    setPreview(null);
+    setIntro(null);
+    const linked = [...course, ...general].find((item) => item.id === linkedMockId);
+    if (!linked) setError(t("mockNotFound"));
+    else if (canOpenMock(linked)) openMock(linked);
+  }, [linkedMockId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Phone back returns to the mock list before it leaves the Mocks tab.
   const inside = Boolean(active || preview || intro);
@@ -139,7 +159,7 @@ export function StudentMocks({
       else setPreview(started);
       setIntro(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open the test");
+      setError(errorText(lang, err, "mockOpenFailed"));
     } finally {
       setOpeningId(null);
     }
@@ -186,19 +206,19 @@ export function StudentMocks({
       overScrollMode="always"
       refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
     >
-      <Text style={styles.heading}>Mock tests</Text>
+      <Text style={styles.heading}>{t("mockTests")}</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {course.length + general.length === 0 ? (
-        <Text style={styles.empty}>No mock tests are open for you yet. They appear on the batch timeline as they release.</Text>
+        <Text style={styles.empty}>{t("noMocks")}</Text>
       ) : null}
-      <Text style={styles.section}>Course mocks</Text>
-      {course.length === 0 ? <Text style={styles.empty}>No course mocks yet.</Text> : null}
+      <Text style={styles.section}>{t("courseMocks")}</Text>
+      {course.length === 0 ? <Text style={styles.empty}>{t("noCourseMocks")}</Text> : null}
       {course.map((item) => (
         <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => openMock(item)} />
       ))}
       {general.length > 0 ? (
         <>
-          <Text style={styles.section}>Weekly general test</Text>
+          <Text style={styles.section}>{t("weeklyTest")}</Text>
           {general.map((item) => (
             <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => openMock(item)} />
           ))}
@@ -223,21 +243,18 @@ function MockIntro({
   onStart: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const neg = item.negMark ? `−${item.negMark}` : "0";
   const facts: Array<[string, string]> = [
-    [String(item.questionCount), "Questions"],
-    [`${item.minutes} min`, "Duration"],
-    [item.negMark ? `−${item.negMark}` : "0", "Per wrong"],
+    [String(item.questionCount), t("questions")],
+    [t("metaMin", { n: item.minutes }), t("duration")],
+    [neg, t("perWrong")],
   ];
-  const rules = [
-    "The timer runs on the server. Leaving the app does not pause it.",
-    `+1 for a correct answer, ${item.negMark ? `−${item.negMark}` : "0"} for a wrong one, 0 if you skip.`,
-    'Use "Mark for review" to come back to a question later.',
-    "You get one attempt. The test is submitted automatically when time runs out.",
-  ];
+  const rules = [t("ruleTimer"), t("ruleMarks", { neg }), t("ruleReview"), t("ruleOnce")];
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}>
       <View style={styles.introHead}>
-        <Pressable accessibilityLabel="Back to mocks" onPress={onBack} style={styles.introBack}>
+        <Pressable accessibilityLabel={t("backToMocks")} onPress={onBack} style={styles.introBack}>
           <Icon name="chevL" size={18} />
         </Pressable>
         <Text style={styles.introTitle}>{item.title}</Text>
@@ -251,7 +268,7 @@ function MockIntro({
             </View>
           ))}
         </View>
-        <Text style={styles.section}>Instructions</Text>
+        <Text style={styles.section}>{t("instructions")}</Text>
         {rules.map((rule, index) => (
           <View key={rule} style={{ flexDirection: "row", gap: 8 }}>
             <Text style={styles.rule}>{index + 1}.</Text>
@@ -261,22 +278,27 @@ function MockIntro({
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable disabled={busy} onPress={onStart} style={[styles.introStart, busy ? { opacity: 0.6 } : null]}>
-        <Text style={[styles.navText, { fontSize: 15 }]}>{busy ? "Opening…" : "Start test"}</Text>
+        <Text style={[styles.navText, { fontSize: 15 }]}>{busy ? t("opening") : t("startTest")}</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-function openLabel(item: MockListItem) {
-  if (item.attemptStatus === "submitted") return "Result";
-  if (item.phase === "not-open") return "Locked";
-  if (item.phase === "closed") return "Closed";
-  return item.attemptStatus === "started" ? "Resume" : "Start";
+function openLabel(item: MockListItem): I18nKey {
+  if (item.attemptStatus === "submitted") return "result";
+  if (item.phase === "not-open") return "lockedShort";
+  if (item.phase === "closed") return "closed";
+  return item.attemptStatus === "started" ? "resume" : "start";
+}
+
+function canOpenMock(item: MockListItem) {
+  return item.attemptStatus === "submitted" || (item.phase === "open" && item.questionCount > 0);
 }
 
 function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boolean; onOpen: () => void }) {
+  const { t } = useI18n();
   const tone = PHASE[item.phase];
-  const canOpen = item.attemptStatus === "submitted" || (item.phase === "open" && item.questionCount > 0);
+  const canOpen = canOpenMock(item);
   return (
     <View style={styles.card}>
       <View style={styles.iconWrap}>
@@ -285,9 +307,9 @@ function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boo
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.meta}>
-          {item.minutes} min · {item.questionCount} questions · negative {item.negMark}
+          {t("mockMeta", { min: item.minutes, q: item.questionCount, neg: item.negMark })}
         </Text>
-        <Text style={[styles.phase, { color: tone.color }]}>{tone.label}</Text>
+        <Text style={[styles.phase, { color: tone.color }]}>{t(tone.label)}</Text>
       </View>
       <Pressable
         onPress={onOpen}
@@ -295,7 +317,7 @@ function MockRow({ item, disabled, onOpen }: { item: MockListItem; disabled: boo
         style={[styles.startBtn, { backgroundColor: canOpen ? colors.blue : colors.line }]}
       >
         <Text style={[styles.startText, { color: canOpen ? colors.white : colors.mut2 }]}>
-          {openLabel(item)}
+          {t(openLabel(item))}
         </Text>
       </Pressable>
     </View>
@@ -314,6 +336,7 @@ function TestRunner({
   onExit: (submitted: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { lang, t } = useI18n();
   const [answers, setAnswers] = useState<Record<string, number | null>>(start.answers);
   const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [current, setCurrent] = useState(0);
@@ -377,7 +400,7 @@ function TestRunner({
       );
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit.");
+      setError(errorText(lang, err, "submitFailed"));
     } finally {
       setBusy(false);
     }
@@ -405,9 +428,9 @@ function TestRunner({
     >
       <View style={styles.runnerHead}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.meta}>Mock test · {start.mock.title}</Text>
+          <Text style={styles.meta}>{t("mockTest")} · {start.mock.title}</Text>
           <Text style={styles.heading}>
-            Question {current + 1} of {total}
+            {t("questionOf", { n: current + 1, total })}
           </Text>
         </View>
         <View style={[styles.timer, secondsLeft <= 60 ? styles.timerHot : null]}>
@@ -446,9 +469,9 @@ function TestRunner({
         </View>
       ) : null}
       <View style={styles.paletteHead}>
-        <Text style={styles.section}>Question palette</Text>
+        <Text style={styles.section}>{t("palette")}</Text>
         <Text style={styles.meta}>
-          {answered} answered · {markedCount} marked
+          {t("answeredMarked", { a: answered, m: markedCount })}
         </Text>
       </View>
       <View style={styles.palette}>
@@ -482,24 +505,24 @@ function TestRunner({
           onPress={() => q && setMarked((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
           style={styles.ghostBtn}
         >
-          <Text style={styles.ghostText}>{q && marked[q.id] ? "Unmark" : "Mark for review"}</Text>
+          <Text style={styles.ghostText}>{q && marked[q.id] ? t("unmark") : t("markReview")}</Text>
         </Pressable>
         {current < total - 1 ? (
           <Pressable onPress={() => setCurrent((c) => Math.min(total - 1, c + 1))} style={[styles.navBtn, { flex: 1.1, backgroundColor: colors.violet }]}>
-            <Text style={styles.navText}>Save & next</Text>
+            <Text style={styles.navText}>{t("saveNext")}</Text>
           </Pressable>
         ) : (
           <Pressable disabled={busy} onPress={() => void submitFinal()} style={[styles.navBtn, { flex: 1.1, backgroundColor: colors.green }]}>
-            <Text style={styles.navText}>{busy ? "Submitting…" : "Submit"}</Text>
+            <Text style={styles.navText}>{busy ? t("submitting") : t("submit")}</Text>
           </Pressable>
         )}
       </View>
       {current < total - 1 ? (
         <Pressable disabled={busy} onPress={() => void submitFinal()} style={{ alignSelf: "center", marginTop: 10 }}>
-          <Text style={styles.ghostText}>{busy ? "Submitting…" : "Submit test"}</Text>
+          <Text style={styles.ghostText}>{busy ? t("submitting") : t("submitTest")}</Text>
         </Pressable>
       ) : null}
-      <Text style={styles.saveHint}>Answers save automatically. The timer is on our server — closing the app does not stop it.</Text>
+      <Text style={styles.saveHint}>{t("autoSave")}</Text>
     </ScrollView>
   );
 }
@@ -507,6 +530,7 @@ function TestRunner({
 function ResultCard({ result, onBack }: { result: MockResult; onBack: () => void }) {
   const insets = useSafeAreaInsets();
   useSecureScreen();
+  const { t } = useI18n();
   const a = result.attempt;
   const total = a.questionCount ?? a.correct + a.wrong + (a.skipped ?? 0);
   const skipped = a.skipped ?? Math.max(0, total - a.correct - a.wrong);
@@ -515,40 +539,40 @@ function ResultCard({ result, onBack }: { result: MockResult; onBack: () => void
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 28 }}>
       <LinearGradient colors={["#EEF0FC", "#F4F8FD", "#EAF6EF"]} style={[styles.resultHero, { paddingTop: insets.top + 12 }]}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={styles.heading}>Mock result</Text>
+          <Text style={styles.heading}>{t("mockResult")}</Text>
           <View style={{ flex: 1 }} />
-          <Text style={styles.released}>Released</Text>
+          <Text style={styles.released}>{t("released")}</Text>
         </View>
-        <Text style={styles.meta}>{a.mockTitle ?? "Mock test"}</Text>
+        <Text style={styles.meta}>{a.mockTitle ?? t("mockTest")}</Text>
         <View style={styles.resultScoreRow}>
           <View>
-            <Text style={styles.meta}>Your score</Text>
+            <Text style={styles.meta}>{t("yourScore")}</Text>
             <Text style={styles.score}>
               {a.score.toLocaleString("en-IN")}
               <Text style={styles.scoreDen}>/{total || "—"}</Text>
             </Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.meta}>Rank</Text>
+            <Text style={styles.meta}>{t("rank")}</Text>
             <Text style={styles.rank}>
-              {a.rank.toLocaleString("en-IN")} <Text style={styles.meta}>of {a.attemptsCount.toLocaleString("en-IN")}</Text>
+              {a.rank.toLocaleString("en-IN")} <Text style={styles.meta}>{t("ofTotal", { n: a.attemptsCount.toLocaleString("en-IN") })}</Text>
             </Text>
           </View>
         </View>
         <View style={styles.resultChips}>
-          <Text style={styles.chipG}>Top {Math.max(1, 100 - a.percentile)}%</Text>
-          {a.accuracy !== null ? <Text style={styles.chipB}>Accuracy {a.accuracy}%</Text> : null}
-          <Text style={styles.chipR}>{negative ? `−${negative}` : "No"} negative</Text>
+          <Text style={styles.chipG}>{t("topPercent", { n: Math.max(1, 100 - a.percentile) })}</Text>
+          {a.accuracy !== null ? <Text style={styles.chipB}>{t("accuracy", { n: a.accuracy })}</Text> : null}
+          <Text style={styles.chipR}>{negative ? t("negative", { n: `−${negative}` }) : t("noNegative")}</Text>
         </View>
         <Text style={styles.meta}>
-          {a.correct} correct · {a.wrong} wrong · {skipped} skipped
+          {t("resultCounts", { c: a.correct, w: a.wrong, s: skipped })}
         </Text>
       </LinearGradient>
       <View style={styles.content}>
         {a.weakChapters && a.weakChapters.length > 0 ? (
           <View style={styles.weakCard}>
             <Text style={styles.weakTitle}>
-              {a.weakChapters.length === 1 ? "One chapter needs work" : `${a.weakChapters.length} chapters need work`}
+              {a.weakChapters.length === 1 ? t("weakOne") : t("weakMany", { n: a.weakChapters.length })}
             </Text>
             <Text style={styles.weakBody}>{a.weakChapters.join(" · ")}</Text>
           </View>
@@ -556,13 +580,13 @@ function ResultCard({ result, onBack }: { result: MockResult; onBack: () => void
         {(a.review ?? []).slice(0, 5).map((item) => (
           <View key={item.questionId} style={styles.cardCol}>
             <Text style={styles.title}>{item.text}</Text>
-            <Text style={styles.meta}>Correct: {item.correctText}</Text>
+            <Text style={styles.meta}>{t("correctIs", { text: item.correctText })}</Text>
             {item.explanation ? <Text style={styles.meta}>{item.explanation}</Text> : null}
           </View>
         ))}
-        <Text style={styles.saveHint}>Results are shared with the admin and your counselor.</Text>
+        <Text style={styles.saveHint}>{t("resultsShared")}</Text>
         <Pressable onPress={onBack} style={[styles.navBtn, { marginTop: 12 }]}>
-          <Text style={styles.navText}>Back to mocks</Text>
+          <Text style={styles.navText}>{t("backToMocks")}</Text>
         </Pressable>
       </View>
     </ScrollView>

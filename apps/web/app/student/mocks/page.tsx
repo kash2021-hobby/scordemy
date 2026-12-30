@@ -2,21 +2,28 @@
 
 import { Icon } from "../../../components/icons";
 import { api, peekApi } from "../../../lib/api";
+import { type I18nKey, errorText } from "../../../lib/i18n";
+import { useI18n } from "../../../lib/i18n-context";
 import {
   type MockListItem,
   type MockQuestion,
   type MockResult,
   type MockStart,
 } from "../../../lib/student";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 
-const PHASE_TONE: Record<MockListItem["phase"], { color: string; label: string }> = {
-  "not-open": { color: "#5b6b7e", label: "Not open yet" },
-  open: { color: "#0f7f4b", label: "Open now" },
-  closed: { color: "#ce3f45", label: "Closed" },
+const PHASE_TONE: Record<MockListItem["phase"], { color: string; label: I18nKey }> = {
+  "not-open": { color: "#5b6b7e", label: "notOpenYet" },
+  open: { color: "#0f7f4b", label: "openNow" },
+  closed: { color: "#ce3f45", label: "closed" },
 };
 
-export default function StudentMocksPage() {
+function StudentMocks() {
+  const router = useRouter();
+  const { lang, t } = useI18n();
+  // A link can open one test: /student/mocks?mock=…
+  const linkedMockId = useSearchParams().get("mock");
   const [course, setCourse] = useState<MockListItem[]>(() => peekApi<MockListItem[]>("/mocks/course") ?? []);
   const [general, setGeneral] = useState<MockListItem[]>(() => peekApi<MockListItem[]>("/mocks/general") ?? []);
   const [active, setActive] = useState<MockStart | null>(null);
@@ -26,9 +33,25 @@ export default function StudentMocksPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<MockListItem[]>("/mocks/course").then(setCourse).catch(() => setCourse([]));
-    api<MockListItem[]>("/mocks/general").then(setGeneral).catch(() => setGeneral([]));
-  }, []);
+    let current = true;
+    void Promise.all([
+      api<MockListItem[]>("/mocks/course").catch(() => [] as MockListItem[]),
+      api<MockListItem[]>("/mocks/general").catch(() => [] as MockListItem[]),
+    ]).then(([nextCourse, nextGeneral]) => {
+      if (!current) return;
+      setCourse(nextCourse);
+      setGeneral(nextGeneral);
+      if (!linkedMockId) return;
+      // Take the test out of the address, so going back or refreshing shows the list.
+      router.replace("/student/mocks");
+      const linked = [...nextCourse, ...nextGeneral].find((item) => item.id === linkedMockId);
+      if (!linked) setError(t("mockNotFound"));
+      else if (canOpenMock(linked)) openMock(linked);
+    });
+    return () => {
+      current = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A new test opens its instructions first. A started or finished one opens directly. */
   function openMock(item: MockListItem) {
@@ -46,7 +69,7 @@ export default function StudentMocksPage() {
       else setPreview(started);
       setIntro(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open the test");
+      setError(errorText(lang, err, "mockOpenFailed"));
     } finally {
       setOpeningId(null);
     }
@@ -88,20 +111,20 @@ export default function StudentMocksPage() {
 
   return (
     <>
-      <h1 className="stu-h">Mock tests</h1>
+      <h1 className="stu-h">{t("mockTests")}</h1>
       {error ? <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p> : null}
       {course.length + general.length === 0 ? (
         <div className="stu-card" style={{ padding: 16, fontSize: 14, color: "#5b6b7e" }}>
-          No mock tests are open for you yet. They appear on the batch timeline as they release.
+          {t("noMocks")}
         </div>
       ) : null}
       <div>
         <div className="stu-sec">
-          <h3>Course mocks</h3>
+          <h3>{t("courseMocks")}</h3>
         </div>
         {course.length === 0 ? (
           <div className="stu-card" style={{ padding: 14, fontSize: 13.5, color: "#5b6b7e" }}>
-            No course mocks yet.
+            {t("noCourseMocks")}
           </div>
         ) : null}
         {course.map((item) => (
@@ -111,7 +134,7 @@ export default function StudentMocksPage() {
       {general.length > 0 ? (
         <div>
           <div className="stu-sec">
-            <h3>Weekly general test</h3>
+            <h3>{t("weeklyTest")}</h3>
           </div>
           {general.map((item) => (
             <MockRow key={item.id} item={item} disabled={openingId === item.id} onOpen={() => openMock(item)} />
@@ -136,17 +159,19 @@ function MockIntro({
   onBack: () => void;
   onStart: () => void;
 }) {
+  const { t } = useI18n();
+  const neg = item.negMark ? `−${item.negMark}` : "0";
   const facts: Array<[string, string]> = [
-    [String(item.questionCount), "Questions"],
-    [`${item.minutes} min`, "Duration"],
-    [item.negMark ? `−${item.negMark}` : "0", "Per wrong"],
+    [String(item.questionCount), t("questions")],
+    [t("metaMin", { n: item.minutes }), t("duration")],
+    [neg, t("perWrong")],
   ];
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
         <button
           type="button"
-          aria-label="Back to mocks"
+          aria-label={t("backToMocks")}
           onClick={onBack}
           style={{
             width: 40,
@@ -175,30 +200,32 @@ function MockIntro({
           ))}
         </div>
         <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "#5b6b7e", margin: "18px 0 8px" }}>
-          Instructions
+          {t("instructions")}
         </div>
         <ol style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7, color: "#28384b" }}>
-          <li>The timer runs on the server. Leaving the page does not pause it.</li>
-          <li>
-            +1 for a correct answer, {item.negMark ? `−${item.negMark}` : "0"} for a wrong one, 0 if you skip.
-          </li>
-          <li>Use &quot;Mark for review&quot; to come back to a question later.</li>
-          <li>You get one attempt. The test is submitted automatically when time runs out.</li>
+          <li>{t("ruleTimer")}</li>
+          <li>{t("ruleMarks", { neg })}</li>
+          <li>{t("ruleReview")}</li>
+          <li>{t("ruleOnce")}</li>
         </ol>
       </div>
       {error ? <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p> : null}
       <button type="button" className="btnp" disabled={busy} onClick={onStart} style={{ marginTop: 16 }}>
-        {busy ? "Opening…" : "Start test"}
+        {busy ? t("opening") : t("startTest")}
       </button>
     </>
   );
 }
 
-function openLabel(item: MockListItem) {
-  if (item.attemptStatus === "submitted") return "Result";
-  if (item.phase === "not-open") return "Locked";
-  if (item.phase === "closed") return "Closed";
-  return item.attemptStatus === "started" ? "Resume" : "Start";
+function openLabel(item: MockListItem): I18nKey {
+  if (item.attemptStatus === "submitted") return "result";
+  if (item.phase === "not-open") return "lockedShort";
+  if (item.phase === "closed") return "closed";
+  return item.attemptStatus === "started" ? "resume" : "start";
+}
+
+function canOpenMock(item: MockListItem) {
+  return item.attemptStatus === "submitted" || (item.phase === "open" && item.questionCount > 0);
 }
 
 function MockRow({
@@ -210,8 +237,9 @@ function MockRow({
   disabled: boolean;
   onOpen: () => void;
 }) {
+  const { t } = useI18n();
   const tone = PHASE_TONE[item.phase];
-  const canOpen = item.attemptStatus === "submitted" || (item.phase === "open" && item.questionCount > 0);
+  const canOpen = canOpenMock(item);
   return (
     <div className="stu-card" style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
       <div
@@ -230,9 +258,9 @@ function MockRow({
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14.5, fontWeight: 700 }}>{item.title}</div>
         <div style={{ fontSize: 12, color: "#5b6b7e", marginTop: 3 }}>
-          {item.minutes} min · {item.questionCount} questions · negative {item.negMark}
+          {t("mockMeta", { min: item.minutes, q: item.questionCount, neg: item.negMark })}
         </div>
-        <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: tone.color }}>{tone.label}</div>
+        <div style={{ fontSize: 12, marginTop: 4, fontWeight: 700, color: tone.color }}>{t(tone.label)}</div>
       </div>
       <button
         type="button"
@@ -250,13 +278,14 @@ function MockRow({
           cursor: canOpen && !disabled ? "pointer" : "default",
         }}
       >
-        {openLabel(item)}
+        {t(openLabel(item))}
       </button>
     </div>
   );
 }
 
 function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: boolean) => void }) {
+  const { lang, t } = useI18n();
   const [answers, setAnswers] = useState<Record<string, number | null>>(start.answers);
   const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [current, setCurrent] = useState(0);
@@ -322,7 +351,7 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
       const mockResult: MockResult = { attempt: res.attempt };
       setResult(mockResult);
     } catch (err) {
-      setError(err instanceof Error ? err.message : auto ? "The test closed before submitting." : "Could not submit.");
+      setError(errorText(lang, err, auto ? "closedBefore" : "submitFailed"));
     } finally {
       setBusy(false);
     }
@@ -348,9 +377,9 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
         <div>
-          <div style={{ fontSize: 12.5, color: "#5b6b7e", fontWeight: 700 }}>Mock test · {start.mock.title}</div>
+          <div style={{ fontSize: 12.5, color: "#5b6b7e", fontWeight: 700 }}>{t("mockTest")} · {start.mock.title}</div>
           <h1 className="stu-h" style={{ marginBottom: 0 }}>
-            Question {current + 1} of {total}
+            {t("questionOf", { n: current + 1, total })}
           </h1>
         </div>
         <div
@@ -430,10 +459,10 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 16 }}>
         <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "#5b6b7e" }}>
-          Question palette
+          {t("palette")}
         </div>
         <div style={{ fontSize: 12, color: "#5b6b7e" }}>
-          {answered} answered · {markedCount} marked
+          {t("answeredMarked", { a: answered, m: markedCount })}
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(34px, 1fr))", gap: 6, marginTop: 8 }}>
@@ -477,7 +506,7 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
             fontSize: 13,
           }}
         >
-          {marked[q.id] ? "Unmark" : "Mark for review"}
+          {marked[q.id] ? t("unmark") : t("markReview")}
         </button>
         <div style={{ flex: 1 }} />
         {current < total - 1 ? (
@@ -495,7 +524,7 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
               fontSize: 13,
             }}
           >
-            Save & next
+            {t("saveNext")}
           </button>
         ) : (
           <button
@@ -513,7 +542,7 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
               fontSize: 13,
             }}
           >
-            {busy ? "Submitting…" : "Submit"}
+            {busy ? t("submitting") : t("submit")}
           </button>
         )}
       </div>
@@ -531,17 +560,18 @@ function TestRunner({ start, onExit }: { start: MockStart; onExit: (submitted: b
             fontSize: 13,
           }}
         >
-          {busy ? "Submitting…" : "Submit test"}
+          {busy ? t("submitting") : t("submitTest")}
         </button>
       ) : null}
       <p style={{ fontSize: 12.5, color: "#5b6b7e", marginTop: 10 }}>
-        Answers save automatically. The timer is on our server — closing the page does not stop it.
+        {t("autoSave")}
       </p>
     </>
   );
 }
 
 function ResultView({ result, onBack }: { result: MockResult; onBack: () => void }) {
+  const { t } = useI18n();
   const a = result.attempt;
   const total = a.questionCount ?? a.correct + a.wrong + (a.skipped ?? 0);
   const skipped = a.skipped ?? Math.max(0, total - a.correct - a.wrong);
@@ -551,46 +581,46 @@ function ResultView({ result, onBack }: { result: MockResult; onBack: () => void
       <div className="stu-hero" style={{ background: "linear-gradient(155deg,#EEF0FC 0%,#F4F8FD 46%,#EAF6EF 100%)", marginBottom: 14 }}>
         <div className="rel">
           <div style={{ display: "flex", alignItems: "center" }}>
-            <div style={{ fontSize: 16, fontWeight: 800 }}>Mock result</div>
+            <div style={{ fontSize: 16, fontWeight: 800 }}>{t("mockResult")}</div>
             <span className="tinychip" style={{ marginLeft: "auto", background: "#eae9fa", color: "#5b54c8" }}>
-              Released
+              {t("released")}
             </span>
           </div>
-          <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>{a.mockTitle ?? "Mock test"}</div>
+          <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>{a.mockTitle ?? t("mockTest")}</div>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 16, marginTop: 14 }}>
             <div>
-              <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>Your score</div>
+              <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>{t("yourScore")}</div>
               <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: "-.03em", lineHeight: 1 }}>
                 {a.score.toLocaleString("en-IN")}
                 <span style={{ fontSize: 16, color: "#8c99a9" }}>/{total || "—"}</span>
               </div>
             </div>
             <div style={{ marginLeft: "auto", textAlign: "right" }}>
-              <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>Rank</div>
+              <div style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>{t("rank")}</div>
               <div style={{ fontSize: 20, fontWeight: 800, color: "#5b54c8" }}>
                 {a.rank.toLocaleString("en-IN")}{" "}
-                <span style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>of {a.attemptsCount.toLocaleString("en-IN")}</span>
+                <span style={{ fontSize: 12, color: "#5b6b7e", fontWeight: 700 }}>{t("ofTotal", { n: a.attemptsCount.toLocaleString("en-IN") })}</span>
               </div>
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
             <span className="tinychip" style={{ background: "#ddf3e7", color: "#0a5c38" }}>
-              Top {Math.max(1, 100 - a.percentile)}%
+              {t("topPercent", { n: Math.max(1, 100 - a.percentile) })}
             </span>
             {a.accuracy !== null ? (
-              <span className="tinychip b">Accuracy {a.accuracy}%</span>
+              <span className="tinychip b">{t("accuracy", { n: a.accuracy })}</span>
             ) : null}
-            <span className="tinychip r">{negative ? `−${negative}` : "No"} negative</span>
+            <span className="tinychip r">{negative ? t("negative", { n: `−${negative}` }) : t("noNegative")}</span>
           </div>
           <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 10 }}>
-            {a.correct} correct · {a.wrong} wrong · {skipped} skipped
+            {t("resultCounts", { c: a.correct, w: a.wrong, s: skipped })}
           </div>
         </div>
       </div>
       {a.weakChapters && a.weakChapters.length > 0 ? (
         <div className="stu-card" style={{ padding: 16, marginBottom: 12, background: "linear-gradient(120deg,#FFF8EC,#fff)", borderColor: "#F7E0B4" }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: "#7a4a00" }}>
-            {a.weakChapters.length === 1 ? "One chapter needs work" : `${a.weakChapters.length} chapters need work`}
+            {a.weakChapters.length === 1 ? t("weakOne") : t("weakMany", { n: a.weakChapters.length })}
           </div>
           <div style={{ fontSize: 13, color: "#6B5124", marginTop: 6 }}>{a.weakChapters.join(" · ")}</div>
         </div>
@@ -600,13 +630,13 @@ function ResultView({ result, onBack }: { result: MockResult; onBack: () => void
           {a.review.slice(0, 5).map((item) => (
             <div key={item.questionId} className="stu-card" style={{ padding: 12, fontSize: 13 }}>
               <div style={{ fontWeight: 700 }}>{item.text}</div>
-              <div style={{ color: "#5b6b7e", marginTop: 4 }}>Correct: {item.correctText}</div>
+              <div style={{ color: "#5b6b7e", marginTop: 4 }}>{t("correctIs", { text: item.correctText })}</div>
               {item.explanation ? <div style={{ marginTop: 4 }}>{item.explanation}</div> : null}
             </div>
           ))}
         </div>
       ) : null}
-      <p style={{ fontSize: 12.5, color: "#5b6b7e" }}>Results are shared with the admin and your counselor.</p>
+      <p style={{ fontSize: 12.5, color: "#5b6b7e" }}>{t("resultsShared")}</p>
       <button
         type="button"
         onClick={onBack}
@@ -621,8 +651,16 @@ function ResultView({ result, onBack }: { result: MockResult; onBack: () => void
           fontSize: 13,
         }}
       >
-        Back to mocks
+        {t("backToMocks")}
       </button>
     </>
+  );
+}
+
+export default function StudentMocksPage() {
+  return (
+    <Suspense fallback={null}>
+      <StudentMocks />
+    </Suspense>
   );
 }
