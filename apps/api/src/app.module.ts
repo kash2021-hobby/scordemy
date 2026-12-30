@@ -8,6 +8,7 @@ import { EventsModule } from "./events/events.module";
 import { FilesModule } from "./files/files.module";
 import { GkModule } from "./gk/gk.module";
 import { HealthController } from "./health.controller";
+import { HomeModule } from "./home/home.module";
 import { LearningModule } from "./learning/learning.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -31,6 +32,7 @@ import { TimelineModule } from "./timeline/timeline.module";
     DashboardModule,
     PaymentsModule,
     LearningModule,
+    HomeModule,
   ],
   controllers: [HealthController],
 })

@@ -7,6 +7,8 @@ import {
   type TextProps,
 } from "react-native";
 
+import { useI18n } from "./i18n-context";
+
 export type TextInputInstance = ComponentRef<typeof RNTextInput>;
 
 const FIGTREE: Record<string, string> = {
@@ -31,7 +33,9 @@ function familyFor(style: TextProps["style"], mono?: boolean) {
 }
 
 export function Text({ style, ...props }: TextProps) {
-  return <RNText {...props} style={[{ fontFamily: familyFor(style) }, style]} />;
+  const { lang } = useI18n();
+  // Extra letter spacing breaks joined Assamese letters apart.
+  return <RNText {...props} style={[{ fontFamily: familyFor(style) }, style, lang === "as" ? { letterSpacing: 0 } : null]} />;
 }
 
 export const TextInput = forwardRef<TextInputInstance, TextInputProps & { mono?: boolean }>(function TextInput(

@@ -1,3 +1,4 @@
+import { loginPathHere } from "./links";
 import type { ApiErrorBody } from "./types";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -97,7 +98,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   if (await renewSession()) return send();
   clearCachedMe();
   clearApiCache();
-  if (window.location.pathname !== "/") window.location.assign("/");
+  if (window.location.pathname !== "/") window.location.assign(loginPathHere());
   return response;
 }
 

@@ -179,9 +179,75 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
 }
 .stu-bottom { display: none; }
+.stu-promo {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.stu-promo::-webkit-scrollbar, .stu-trend::-webkit-scrollbar { height: 0; }
+.stu-promo-card {
+  flex: 0 0 88%;
+  scroll-snap-align: start;
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 18px;
+  min-height: 152px;
+  display: flex;
+  align-items: flex-end;
+  color: #fff;
+}
+.stu-promo-glow {
+  position: absolute;
+  right: -46px;
+  top: -56px;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+.stu-promo-pill {
+  height: 21px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+.stu-promo-pill.solid { background: rgba(255, 255, 255, 0.92); color: #0e3a6e; }
+.stu-promo-go {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.26);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.stu-promo-dot { border: 0; background: transparent; padding: 8px 3px; cursor: pointer; }
+.stu-promo-dot i { display: block; height: 6px; border-radius: 4px; transition: width 0.2s; }
+.stu-trend { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+.stu-trend-card { flex: 0 0 190px; padding: 10px; border-radius: 16px; box-shadow: none; }
+.stu-trend-thumb {
+  height: 74px;
+  border-radius: 11px;
+  display: flex;
+  align-items: flex-end;
+  padding: 7px 9px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+}
 html.lang-as body, html[lang="as"] body {
   font-family: "Noto Sans Bengali", Figtree, sans-serif;
 }
+/* Extra letter spacing breaks joined Assamese letters apart. */
+html.lang-as body * { letter-spacing: 0 !important; }
 @media (max-width: 860px) {
   .login-web { grid-template-columns: 1fr; }
   .login-web-hero { min-height: 0; padding: 28px 24px 0; }

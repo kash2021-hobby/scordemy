@@ -15,6 +15,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import type { AddQuestionDto } from "./mock.dto";
 import {
   accuracyOf,
+  attemptEndsAt,
   finalSubmission,
   mockClosesAt,
   mockPhase,
@@ -220,6 +221,7 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       await this.events.emit(user.sub, "mock", { mockId, phase: "start" });
     }
     const now = new Date();
+    const endsAt = attemptEndsAt(mock, attempt.startedAt);
     return {
       mock: {
         id: mock.id,
@@ -236,9 +238,9 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
         difficulty: question.difficulty,
       })),
       answers: answersOf(attempt),
-      closesAt: mockClosesAt(mock).toISOString(),
+      closesAt: endsAt.toISOString(),
       serverNow: now.toISOString(),
-      remainingSeconds: remainingSeconds(mock, now),
+      remainingSeconds: remainingSeconds(endsAt, now),
       submitted: false,
     };
   }
@@ -251,14 +253,14 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
     if (attempt.submittedAt) {
       throw this.badRequest("This attempt is already submitted.");
     }
-    if (mockPhase(mock, new Date()) === "closed") {
+    if (attemptEndsAt(mock, attempt.startedAt).getTime() < Date.now()) {
       throw this.badRequest("The test has closed.");
     }
     await this.persistAnswers(mockId, attempt, answers);
     return { savedAt: new Date().toISOString() };
   }
 
-  /** Final submit. After closes_at only what is already saved counts. */
+  /** Final submit. Once the student's time is up only what is already saved counts. */
   async submit(user: AuthPayload, mockId: string, attemptId: string, answers: Record<string, number | null>) {
     if (user.role !== "student") throw this.forbidden("Students only.");
     const mock = await this.loadMock(mockId);
@@ -267,7 +269,12 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       return this.result(user, attempt.id);
     }
 
-    const { answers: finalAnswers, submittedAt } = finalSubmission(mock, answersOf(attempt), answers, new Date());
+    const { answers: finalAnswers, submittedAt } = finalSubmission(
+      attemptEndsAt(mock, attempt.startedAt),
+      answersOf(attempt),
+      answers,
+      new Date(),
+    );
     await this.finalise(attempt, mock, finalAnswers, submittedAt);
     return this.result(user, attempt.id);
   }
@@ -282,8 +289,8 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Score attempts whose test closed before the student submitted (app closed,
-   * phone off, no network). The answers saved before the close are what counts.
+   * Score attempts whose time ran out before the student submitted (app closed,
+   * phone off, no network). The answers saved in time are what counts.
    */
   async settleExpired(scope: { userId?: string; mockId?: string } = {}) {
     const now = new Date();
@@ -291,17 +298,15 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       where: {
         ...scope,
         submittedAt: null,
-        mock: {
-          OR: [{ closesAt: { lt: now } }, { closesAt: null, opensAt: { lt: now } }],
-          questions: { some: { approved: true } },
-        },
+        mock: { questions: { some: { approved: true } } },
       },
       include: { mock: true },
     });
     let settled = 0;
     for (const attempt of open) {
-      if (mockPhase(attempt.mock, now) !== "closed") continue;
-      if (await this.finalise(attempt, attempt.mock, answersOf(attempt), mockClosesAt(attempt.mock), true)) settled += 1;
+      const endsAt = attemptEndsAt(attempt.mock, attempt.startedAt);
+      if (endsAt.getTime() >= now.getTime()) continue;
+      if (await this.finalise(attempt, attempt.mock, answersOf(attempt), endsAt, true)) settled += 1;
     }
     return settled;
   }
@@ -469,7 +474,7 @@ export class MockService implements OnModuleInit, OnModuleDestroy {
       opensAt: mock.opensAt?.toISOString() ?? null,
       closesAt: mockClosesAt(mock).toISOString(),
       phase,
-      remainingSeconds: phase === "open" ? remainingSeconds(mock, now) : 0,
+      remainingSeconds: phase === "open" ? remainingSeconds(mockClosesAt(mock), now) : 0,
       unlockGate: mock.unlockGate,
     };
   }

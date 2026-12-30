@@ -38,6 +38,7 @@ export class WatchService {
       ...progress,
       n: video.n,
       courseName: video.course.name,
+      courseNameAs: video.course.nameAs,
       title: video.title,
       youtubeId: youtubeIdIfEntitled({ hasAccess: true, locked: false, youtubeId: video.youtubeId }),
       pdfId: video.pdfId,
@@ -127,7 +128,7 @@ export class WatchService {
   private async loadVideo(courseId: string, videoId: string) {
     const video = await this.prisma.video.findFirst({
       where: { id: videoId, courseId },
-      select: { id: true, n: true, title: true, youtubeId: true, durationS: true, pdfId: true, course: { select: { name: true } } },
+      select: { id: true, n: true, title: true, youtubeId: true, durationS: true, pdfId: true, course: { select: { name: true, nameAs: true } } },
     });
     if (!video) {
       throw new NotFoundException({ code: "NOT_FOUND", message: "Video not found in this course." });

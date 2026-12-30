@@ -39,6 +39,12 @@ export type CourseAccessResponse = {
   }>;
 };
 
+/** GET /me/courses: every course the student can open, and which one to open first. */
+export type MyCourses = {
+  defaultCourseId: string | null;
+  courses: Array<{ id: string; name: string; nameAs: string | null; batchId: string; batchName: string }>;
+};
+
 /** Must match apps/api/src/types.ts sampleIds. */
 export const sampleIds = {
   courseId: "01900000-0000-7000-8000-000000000011",

@@ -430,6 +430,33 @@ model FreeLessonView {
   @@map("free_lesson_views")
 }
 
+enum HomeItemKind {
+  promo
+  trending
+}
+
+/// Cards on the student Home screen. Drafts have live = false.
+model HomeItem {
+  id        String       @id @default(uuid()) @db.Uuid
+  kind      HomeItemKind
+  title     String
+  titleAs   String?      @map("title_as")
+  sub       String?
+  kicker    String?
+  badge     String?
+  meta      String?
+  theme     String       @default("blue")
+  link      String?
+  position  Int          @default(0)
+  live      Boolean      @default(false)
+  startsAt  DateTime?    @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime?    @map("ends_at") @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@index([kind, position])
+  @@map("home_items")
+}
+
 model AccessGrant {
   id          String     @id @default(uuid()) @db.Uuid
   userId      String     @map("user_id") @db.Uuid

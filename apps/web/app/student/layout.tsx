@@ -2,6 +2,7 @@
 
 import { Icon, type IconName } from "../../components/icons";
 import { loadMe, logout } from "../../lib/api";
+import { loginPathHere } from "../../lib/links";
 import { I18nProvider, useI18n } from "../../lib/i18n-context";
 import type { I18nKey } from "../../lib/i18n";
 import Link from "next/link";
@@ -27,7 +28,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       .then((user) => {
         if (user.role !== "student") router.replace("/");
       })
-      .catch(() => router.replace("/"));
+      .catch(() => router.replace(loginPathHere()));
   }, [router]);
 
   function active(href: string) {
@@ -38,7 +39,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="stu">
       <aside className="stu-side">
         <div className="brand">
-          <span>S</span> Student
+          <span>S</span> {t("student")}
         </div>
         {NAV.map(([key, href, icon]) => (
           <Link key={href} href={href} prefetch className={active(href) ? "on" : ""}>

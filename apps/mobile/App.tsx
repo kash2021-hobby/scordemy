@@ -12,13 +12,16 @@ import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { PullRefresh, usePullRefresh } from "./src/refresh";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput, type TextInputInstance } from "./src/type";
 import { api, onSessionExpired } from "./src/api";
 import { TabBar, type StudentTab } from "./src/chrome";
+import { errorText, type Lang } from "./src/i18n";
+import { I18nProvider, useI18n } from "./src/i18n-context";
 import { Icon } from "./src/icons";
+import { parseStudentLink, type StudentLink } from "./src/links";
 import { NotesReader } from "./src/notes-reader";
 import { clearSession, deviceFingerprint, readAccessToken, readRefreshToken, saveSession } from "./src/session";
 import { StudentMocks } from "./src/mocks";
@@ -42,7 +45,18 @@ function displayPhone(digits: string) {
 }
 
 export default function App() {
+  return (
+    <I18nProvider>
+      <Shell />
+    </I18nProvider>
+  );
+}
+
+function Shell() {
   const [token, setToken] = useState<string | null>(null);
+  /** The screen a link asked for. It waits here while the student logs in. */
+  const [link, setLink] = useState<StudentLink | null>(null);
+  const clearLink = useCallback(() => setLink(null), []);
   const [ready, setReady] = useState(false);
   const [fontsLoaded] = useFonts({
     Figtree_400Regular,
@@ -61,6 +75,16 @@ export default function App() {
   }, [signOutSession]);
 
   useEffect(() => {
+    const take = (url?: string | null) => {
+      const next = parseStudentLink(url);
+      if (next) setLink(next);
+    };
+    void Linking.getInitialURL().then(take);
+    const sub = Linking.addEventListener("url", ({ url }) => take(url));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     readAccessToken()
       .then((stored) => setToken(stored))
       .finally(() => setReady(true));
@@ -71,12 +95,24 @@ export default function App() {
   }
   return (
     <SafeAreaProvider>
-      {!token ? <Login onSignedIn={setToken} /> : <Home token={token} onSignedOut={signOutSession} />}
+      {!token ? (
+        <Login onSignedIn={setToken} />
+      ) : (
+        <Home token={token} link={link} onLinkUsed={clearLink} onSignedOut={signOutSession} />
+      )}
     </SafeAreaProvider>
   );
 }
 
+const LANGS: Array<[Lang, "english" | "assamese"]> = [
+  ["en", "english"],
+  ["as", "assamese"],
+];
+
 function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
+  const { lang, setLang, t } = useI18n();
+  // Set only when someone picks a language here, so login never changes an account by accident.
+  const [pickedLang, setPickedLang] = useState<Lang | null>(null);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [sent, setSent] = useState(false);
@@ -102,7 +138,7 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
       setSent(true);
       setWait(result.resendAfterSeconds || 30);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the code");
+      setError(errorText(lang, err, "sendFailed"));
     } finally {
       setBusy(false);
     }
@@ -121,9 +157,14 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
         }),
       });
       await saveSession(session.accessToken, session.refreshToken);
+      if (session.user.role === "student" && pickedLang && pickedLang !== session.user.lang) {
+        await api("/me", { method: "PATCH", body: JSON.stringify({ lang: pickedLang }) }, session.accessToken).catch(
+          () => undefined,
+        );
+      }
       onSignedIn(session.accessToken);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not verify");
+      setError(errorText(lang, err, "verifyFailed"));
     } finally {
       setBusy(false);
     }
@@ -151,13 +192,32 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
         contentContainerStyle={[styles.login, { paddingTop: insets.top + 18, paddingBottom: Math.max(insets.bottom, 16) }]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.mark}>
-          <Text style={styles.markText}>S</Text>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
+          <View style={styles.mark}>
+            <Text style={styles.markText}>S</Text>
+          </View>
+          <View accessibilityLabel={t("language")} style={{ flexDirection: "row", gap: 6 }}>
+            {LANGS.map(([code, label]) => (
+              <Pressable
+                key={code}
+                accessibilityRole="button"
+                accessibilityState={{ selected: lang === code }}
+                hitSlop={{ top: 8, bottom: 8 }}
+                onPress={() => {
+                  setPickedLang(code);
+                  setLang(code);
+                }}
+                style={[styles.langChip, lang === code ? styles.langChipOn : null]}
+              >
+                <Text style={[styles.langText, lang === code ? { color: colors.white } : null]}>{t(label)}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
         <Text style={styles.title}>Scordemy</Text>
-        <Text style={styles.sub}>Learn for Assam&apos;s government exams, in Assamese and English.</Text>
-        <Text style={styles.label}>Your phone number</Text>
-        <Text style={styles.hint}>No password. We send a 6-digit code.</Text>
+        <Text style={styles.sub}>{t("loginTagline")}</Text>
+        <Text style={styles.label}>{t("phoneLabel")}</Text>
+        <Text style={styles.hint}>{t("phoneHint")}</Text>
         <View style={styles.phoneField}>
           <Text style={styles.prefix}>+91</Text>
           <View style={styles.rule} />
@@ -192,39 +252,52 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
           ))}
         </View>
         <View style={styles.resendRow}>
-          <Text style={styles.tiny}>{sent ? "Code sent to your phone" : "Enter the 6-digit code"}</Text>
+          <Text style={styles.tiny}>{sent ? t("codeSent") : t("enterCode")}</Text>
           {sent ? (
             wait > 0 ? (
-              <Text style={styles.resend}>Resend in 0:{String(wait).padStart(2, "0")}</Text>
+              <Text style={styles.resend}>{t("resendIn", { time: `0:${String(wait).padStart(2, "0")}` })}</Text>
             ) : (
               <Pressable onPress={() => void sendCode()}>
-                <Text style={styles.resend}>Resend</Text>
+                <Text style={styles.resend}>{t("resendOtp")}</Text>
               </Pressable>
             )
           ) : null}
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable disabled={busy} onPress={sent ? verify : sendCode} style={styles.button}>
-          <Text style={styles.buttonText}>{sent ? "Verify & continue" : "Send code"}</Text>
+          <Text style={styles.buttonText}>{sent ? t("verifyContinue") : t("sendOtp")}</Text>
         </Pressable>
-        <Text style={styles.centerHint}>One phone, one account. Signing in on a new phone signs out the old one.</Text>
+        <Text style={styles.centerHint}>{t("onePhone")}</Text>
         <View style={styles.shieldRow}>
           <Icon name="shield" size={14} color={colors.green} />
-          <Text style={styles.shield}>Your number decides what you can see</Text>
+          <Text style={styles.shield}>{t("numberDecides")}</Text>
         </View>
       </ScrollView>
     </LinearGradient>
   );
 }
 
-function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }) {
+function Home({
+  token,
+  link,
+  onLinkUsed,
+  onSignedOut,
+}: {
+  token: string;
+  link: StudentLink | null;
+  onLinkUsed: () => void;
+  onSignedOut: () => void;
+}) {
   const insets = useSafeAreaInsets();
+  const { lang, setLang, t } = useI18n();
   const [me, setMe] = useState<MeResponse | null>(null);
-  const [meError, setMeError] = useState<string | null>(null);
+  const [meError, setMeError] = useState<unknown>(null);
   const [tab, setTab] = useState<StudentTab>("home");
   const [tabHistory, setTabHistory] = useState<StudentTab[]>([]);
   const [notes, setNotes] = useState<OpenNotes | null>(null);
-  const [batch, setBatch] = useState(false);
+  const [batch, setBatch] = useState<{ courseId?: string } | null>(null);
+  const [mockId, setMockId] = useState<string | null>(null);
+  const clearMockId = useCallback(() => setMockId(null), []);
   const [inTest, setInTest] = useState(false);
   const [watch, setWatch] = useState<{ courseId: string; videoId: string } | null>(null);
 
@@ -233,12 +306,13 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
       const user = await api<MeResponse>("/me", undefined, token);
       setMe(user);
       setMeError(null);
+      if (user.role === "student") setLang(user.lang === "as" ? "as" : "en");
     } catch (err) {
       // An ended session signs out through onSessionExpired. Anything else, such as
       // no network, keeps the student signed in.
-      setMeError(err instanceof Error ? err.message : "Could not load your account.");
+      setMeError(err ?? true);
     }
-  }, [token]);
+  }, [token, setLang]);
 
   useEffect(() => {
     void refreshMe();
@@ -249,10 +323,38 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
   function selectTab(next: StudentTab) {
     setNotes(null);
     setWatch(null);
-    if (batch) setBatch(false);
+    setBatch(null);
     if (next === tab) return;
     setTabHistory((history) => [...history, tab]);
     setTab(next);
+  }
+
+  function openLink(to: StudentLink) {
+    setNotes(null);
+    setWatch(null);
+    setBatch(null);
+    if (to.screen === "batch") setBatch({ courseId: to.courseId });
+    else if (to.screen === "watch") setWatch({ courseId: to.courseId, videoId: to.videoId });
+    else if (to.screen === "notes") setNotes({ fileId: to.fileId, title: to.title ?? t("notes"), pages: to.pages });
+    else {
+      selectTab(to.screen);
+      if (to.screen === "mocks" && to.mockId) setMockId(to.mockId);
+    }
+  }
+
+  // Only students have these screens. During a test the link waits, so no answer is lost.
+  const role = me?.role;
+  useEffect(() => {
+    if (!link || !role || inTest) return;
+    onLinkUsed();
+    if (role === "student") openLink(link);
+  }, [link, role, inTest]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A card on Home: one of our screens opens here, anything else in the browser. */
+  function openCard(url: string) {
+    const to = url.startsWith("/") ? parseStudentLink(url) : null;
+    if (to) openLink(to);
+    else if (url.startsWith("https://")) void Linking.openURL(url).catch(() => undefined);
   }
 
   function goBack() {
@@ -265,7 +367,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
       return true;
     }
     if (batch) {
-      setBatch(false);
+      setBatch(null);
       return true;
     }
     if (tabHistory.length > 0) {
@@ -300,6 +402,7 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
     return (
       <LinearGradient colors={[...gradients.screen]} style={styles.shell}>
         <VideoPlayer
+          key={watch.videoId}
           token={token}
           courseId={watch.courseId}
           videoId={watch.videoId}
@@ -333,12 +436,14 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
       <LinearGradient colors={[...gradients.screen]} style={styles.shell}>
         <View style={styles.body}>
           <StudentBatch
+            key={batch.courseId ?? "own"}
             token={token}
+            linkedCourseId={batch.courseId}
             onOpenNotes={setNotes}
             onOpenWatch={(courseId, videoId) => setWatch({ courseId, videoId })}
-            onOpenMocks={() => {
-              setBatch(false);
-              setTab("mocks");
+            onOpenMocks={(id) => {
+              selectTab("mocks");
+              setMockId(id ?? null);
             }}
             onBack={() => {
               goBack();
@@ -363,7 +468,8 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             me={me}
             onOpenNotes={setNotes}
             onTab={selectTab}
-            onBatch={() => setBatch(true)}
+            onBatch={() => setBatch({})}
+            onOpenLink={openCard}
             onOpenWatch={(courseId, videoId) => setWatch({ courseId, videoId })}
             onRefreshMe={refreshMe}
           />
@@ -378,11 +484,13 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
             overScrollMode="always"
             refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
           >
-            <Text style={styles.pageTitle}>Journey</Text>
-            <Text style={styles.pageSub}>Journey opens in a later phase. Home, batch, GK, and You are ready now.</Text>
+            <Text style={styles.pageTitle}>{t("navJourney")}</Text>
+            <Text style={styles.pageSub}>{t("journeySoon")}</Text>
           </ScrollView>
         ) : null}
-        {student && tab === "mocks" ? <StudentMocks token={token} onTestChange={setInTest} /> : null}
+        {student && tab === "mocks" ? (
+          <StudentMocks token={token} linkedMockId={mockId} onLinkUsed={clearMockId} onTestChange={setInTest} />
+        ) : null}
         {admin ? <AdminTimelineCompanion token={token} onSignOut={signOut} /> : null}
         {!student && !admin ? (
           <ScrollView
@@ -394,10 +502,10 @@ function Home({ token, onSignedOut }: { token: string; onSignedOut: () => void }
           >
             <Text style={styles.pageTitle}>{me?.name ?? "Scordemy"}</Text>
             <Text style={styles.pageSub}>
-              {me ? `Signed in as ${me.role}.` : meError ? `${meError} Pull down to try again.` : "Loading…"}
+              {me ? `Signed in as ${me.role}.` : meError ? `${errorText(lang, meError, "meFailed")} ${t("pullRetry")}` : t("opening")}
             </Text>
             <Pressable onPress={() => void signOut()}>
-              <Text style={styles.link}>Log out</Text>
+              <Text style={styles.link}>{t("logout")}</Text>
             </Pressable>
           </ScrollView>
         ) : null}
@@ -444,6 +552,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  langChip: {
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.8)",
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  langChipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
+  langText: { fontSize: 12.5, fontWeight: "700", color: colors.ink2 },
   markText: { color: colors.white, fontWeight: "800", fontSize: 20 },
   title: { fontSize: 24, fontWeight: "800", color: colors.ink, marginTop: 22, letterSpacing: -0.4 },
   sub: { color: colors.mut, marginTop: 6, lineHeight: 20, fontSize: 14, maxWidth: 280 },

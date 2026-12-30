@@ -1,6 +1,9 @@
 "use client";
 
 import { Icon } from "../components/icons";
+import { type Lang, errorText } from "../lib/i18n";
+import { I18nProvider, useI18n } from "../lib/i18n-context";
+import { safeNext } from "../lib/links";
 import type { SendOtpResponse, VerifyOtpResponse } from "../lib/types";
 import { useRouter } from "next/navigation";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
@@ -15,8 +18,22 @@ function displayPhone(digits: string) {
   return `${digits.slice(0, 5)} ${digits.slice(5)}`;
 }
 
-export default function LoginPage() {
+/** Where to go after login: the student page from the link, or the home page of the role. */
+function afterLogin(role: string) {
+  const next = role === "student" ? safeNext(new URLSearchParams(window.location.search).get("next")) : null;
+  return next ?? homeForRole(role);
+}
+
+const LANGS: Array<[Lang, "english" | "assamese"]> = [
+  ["en", "english"],
+  ["as", "assamese"],
+];
+
+function Login() {
   const router = useRouter();
+  const { lang, setLang, t } = useI18n();
+  // Set only when someone picks a language here, so login never changes an account by accident.
+  const [pickedLang, setPickedLang] = useState<Lang | null>(null);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [sent, setSent] = useState(false);
@@ -29,7 +46,7 @@ export default function LoginPage() {
     api<{ id: string; phone: string; name: string | null; role: string; plan: string; lang: string }>("/me")
       .then((user) => {
         writeCachedMe(user);
-        router.replace(homeForRole(user.role));
+        router.replace(afterLogin(user.role));
       })
       .catch(() => undefined);
   }, [router]);
@@ -52,7 +69,7 @@ export default function LoginPage() {
       setWait(result.resendAfterSeconds || 30);
       boxes.current[0]?.focus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the code");
+      setError(errorText(lang, err, "sendFailed"));
     } finally {
       setBusy(false);
     }
@@ -75,10 +92,18 @@ export default function LoginPage() {
           deviceFingerprint: deviceFingerprint(),
         }),
       });
-      writeCachedMe(session.user);
-      router.replace(homeForRole(session.user.role));
+      const user = session.user;
+      if (user.role === "student" && pickedLang && pickedLang !== user.lang) {
+        await api("/me", { method: "PATCH", body: JSON.stringify({ lang: pickedLang }) })
+          .then(() => {
+            user.lang = pickedLang;
+          })
+          .catch(() => undefined);
+      }
+      writeCachedMe(user);
+      router.replace(afterLogin(user.role));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not verify");
+      setError(errorText(lang, err, "verifyFailed"));
     } finally {
       setBusy(false);
     }
@@ -104,12 +129,29 @@ export default function LoginPage() {
       </section>
       <section className="login-web-form">
         <form onSubmit={send}>
+          <div role="group" aria-label={t("language")} style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginBottom: 14 }}>
+            {LANGS.map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={lang === code}
+                className={lang === code ? "chip b" : "chip o"}
+                style={{ height: 28, padding: "0 12px", fontSize: 12.5, cursor: "pointer", border: "1px solid #dce8f2" }}
+                onClick={() => {
+                  setPickedLang(code);
+                  void setLang(code);
+                }}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
           {!sent ? (
             <>
-              <h2 className="form-title">Log in to Scordemy</h2>
-              <p className="form-sub">One login for students, teachers, counselors and admins. We&apos;ll open the right space for you.</p>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "#5b6b7e", marginTop: 22 }}>Your phone number</div>
-              <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>No password. We send a 6-digit code.</div>
+              <h2 className="form-title">{t("loginTitle")}</h2>
+              <p className="form-sub">{t("loginSub")}</p>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#5b6b7e", marginTop: 22 }}>{t("phoneLabel")}</div>
+              <div style={{ fontSize: 13, color: "#5b6b7e", marginTop: 4 }}>{t("phoneHint")}</div>
               <label className="phone-field">
                 <span style={{ fontSize: 14, fontWeight: 800 }}>+91</span>
                 <span style={{ width: 1, height: 20, background: "#dce8f2" }} />
@@ -143,13 +185,13 @@ export default function LoginPage() {
                   gap: 4,
                 }}
               >
-                <Icon name="chevL" size={16} color="#1b60d8" /> Change number
+                <Icon name="chevL" size={16} color="#1b60d8" /> {t("changeNumber")}
               </button>
               <h2 className="form-title" style={{ marginTop: 12 }}>
-                Verify OTP
+                {t("verifyOtp")}
               </h2>
               <p className="form-sub">
-                Code sent to <b style={{ color: "#0d1b2a" }}>+91 {displayPhone(phone)}</b>
+                {t("codeSentTo")} <b style={{ color: "#0d1b2a" }}>+91 {displayPhone(phone)}</b>
               </p>
               <div className="otp-row">
                 {otp.map((digit, index) => (
@@ -179,16 +221,16 @@ export default function LoginPage() {
                 ))}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 13, color: "#5b6b7e" }}>
-                <span>Code sent to your phone</span>
+                <span>{t("codeSent")}</span>
                 {wait > 0 ? (
-                  <span style={{ fontWeight: 800, color: "#1b60d8" }}>Resend in {clock}</span>
+                  <span style={{ fontWeight: 800, color: "#1b60d8" }}>{t("resendIn", { time: clock })}</span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void sendCode()}
                     style={{ border: 0, background: "transparent", fontWeight: 800, color: "#1b60d8", padding: 0 }}
                   >
-                    Resend OTP
+                    {t("resendOtp")}
                   </button>
                 )}
               </div>
@@ -196,17 +238,25 @@ export default function LoginPage() {
           )}
           {error ? <p style={{ color: "#ce3f45", fontSize: 13, margin: "10px 0 0" }}>{error}</p> : null}
           <button className="btnp" disabled={busy || (!sent && !/^[6-9]\d{9}$/.test(phone)) || (sent && otp.some((digit) => !digit))} style={{ marginTop: 18 }}>
-            {sent ? "Verify & continue" : "Send OTP"}
+            {sent ? t("verifyContinue") : t("sendOtp")}
           </button>
           <p style={{ fontSize: 13, color: "#5b6b7e", marginTop: 12, textAlign: "center", lineHeight: 1.5 }}>
-            One phone, one account. Signing in on a new phone signs out the old one.
+            {t("onePhone")}
           </p>
           <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 18, alignItems: "center" }}>
             <Icon name="shield" size={14} color="#0f7f4b" />
-            <span style={{ fontSize: 13, fontWeight: 700, color: "#0f7f4b" }}>Your number decides what you can see</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#0f7f4b" }}>{t("numberDecides")}</span>
           </div>
         </form>
       </section>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <I18nProvider guest>
+      <Login />
+    </I18nProvider>
   );
 }

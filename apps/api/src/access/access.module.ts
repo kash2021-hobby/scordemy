@@ -5,12 +5,13 @@ import { CourseAccessGuard } from "./course-access.guard";
 import { CoursesController } from "./courses.controller";
 import { GrantsController } from "./grants.controller";
 import { GrantsService } from "./grants.service";
+import { MyCoursesController } from "./my-courses.controller";
 import { PaymentsReadController } from "./payments-read.controller";
 import { PaymentsReadService } from "./payments-read.service";
 
 @Module({
   imports: [AuthModule],
-  controllers: [CoursesController, GrantsController, PaymentsReadController],
+  controllers: [CoursesController, MyCoursesController, GrantsController, PaymentsReadController],
   providers: [AccessService, CourseAccessGuard, GrantsService, PaymentsReadService],
   exports: [AccessService],
 })

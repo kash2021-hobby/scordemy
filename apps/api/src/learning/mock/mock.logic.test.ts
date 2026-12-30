@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   accuracyOf,
+  attemptEndsAt,
   finalSubmission,
   mockClosesAt,
   mockPhase,
@@ -113,18 +114,18 @@ describe("weak chapters + review (Handbook 6.6)", () => {
 });
 
 describe("finalSubmission", () => {
-  const mock = { opensAt: new Date("2026-12-19T12:00:00Z"), closesAt: null, minutes: 30 };
+  const endsAt = new Date("2026-12-19T12:30:00Z");
 
   it("uses the sent answers while the test is open", () => {
     const now = new Date("2026-12-19T12:29:00Z");
-    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, now), {
+    assert.deepEqual(finalSubmission(endsAt, { q1: 0 }, { q1: 0, q2: 1 }, now), {
       answers: { q1: 0, q2: 1 },
       submittedAt: now,
     });
   });
 
-  it("uses only the saved answers after the clock, dated to the close", () => {
-    assert.deepEqual(finalSubmission(mock, { q1: 0 }, { q1: 0, q2: 1 }, new Date("2026-12-19T15:00:00Z")), {
+  it("uses only the saved answers after the clock, dated to the end of their time", () => {
+    assert.deepEqual(finalSubmission(endsAt, { q1: 0 }, { q1: 0, q2: 1 }, new Date("2026-12-19T15:00:00Z")), {
       answers: { q1: 0 },
       submittedAt: new Date("2026-12-19T12:30:00Z"),
     });
@@ -138,23 +139,51 @@ describe("mockPhase / remainingSeconds (server-authoritative clock)", () => {
   it("is not-open before opens_at", () => {
     assert.equal(mockPhase(mock, new Date("2026-12-19T11:00:00Z")), "not-open");
     // remainingSeconds is a pure countdown-to-close: 12:30 − 11:00 = 5400s
-    assert.equal(remainingSeconds(mock, new Date("2026-12-19T11:00:00Z")), 5400);
+    assert.equal(remainingSeconds(mockClosesAt(mock), new Date("2026-12-19T11:00:00Z")), 5400);
   });
 
   it("is open inside the window with a positive countdown", () => {
     const now = new Date("2026-12-19T12:10:00Z");
     assert.equal(mockPhase(mock, now), "open");
-    assert.equal(remainingSeconds(mock, now), 1200); // 20 min left
+    assert.equal(remainingSeconds(mockClosesAt(mock), now), 1200); // 20 min left
   });
 
   it("is closed past opens_at + minutes", () => {
     assert.equal(mockPhase(mock, new Date("2026-12-19T12:31:00Z")), "closed");
-    assert.equal(remainingSeconds(mock, new Date("2026-12-19T12:31:00Z")), 0);
+    assert.equal(remainingSeconds(mockClosesAt(mock), new Date("2026-12-19T12:31:00Z")), 0);
   });
 
   it("honours an explicit closes_at over minutes", () => {
     const withClose = { opensAt: opens, closesAt: new Date("2026-12-19T13:00:00Z"), minutes: 30 };
     assert.equal(mockClosesAt(withClose).toISOString(), "2026-12-19T13:00:00.000Z");
-    assert.equal(remainingSeconds(withClose, new Date("2026-12-19T12:00:00Z")), 3600);
+    assert.equal(remainingSeconds(mockClosesAt(withClose), new Date("2026-12-19T12:00:00Z")), 3600);
+  });
+});
+
+describe("attemptEndsAt (each student's own time)", () => {
+  const opensAt = new Date("2026-12-01T00:00:00Z");
+  const started = new Date("2026-12-30T09:00:00Z");
+
+  it("gives the test's minutes from Start when the test stays open for months", () => {
+    const practice = { opensAt, closesAt: new Date("2027-12-31T18:30:00Z"), minutes: 30 };
+    const endsAt = attemptEndsAt(practice, started);
+    assert.equal(endsAt.toISOString(), "2026-12-30T09:30:00.000Z");
+    assert.equal(remainingSeconds(endsAt, started), 1800);
+  });
+
+  it("does not run past the closing time for a late start", () => {
+    const sunday = { opensAt: started, closesAt: new Date("2026-12-30T09:45:00Z"), minutes: 45 };
+    const late = new Date("2026-12-30T09:20:00Z");
+    assert.equal(attemptEndsAt(sunday, late).toISOString(), "2026-12-30T09:45:00.000Z");
+    assert.equal(remainingSeconds(attemptEndsAt(sunday, late), late), 1500);
+  });
+
+  it("ends for everyone at opens_at + minutes when no closing time is set", () => {
+    const live = { opensAt: started, closesAt: null, minutes: 30 };
+    assert.equal(attemptEndsAt(live, new Date("2026-12-30T09:10:00Z")).toISOString(), "2026-12-30T09:30:00.000Z");
+  });
+
+  it("uses the student's own minutes when the test has no dates", () => {
+    assert.equal(attemptEndsAt({ opensAt: null, closesAt: null, minutes: 10 }, started).toISOString(), "2026-12-30T09:10:00.000Z");
   });
 });

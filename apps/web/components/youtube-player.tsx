@@ -2,6 +2,8 @@
 
 import { Icon } from "./icons";
 import { api } from "../lib/api";
+import { courseTitle, errorText } from "../lib/i18n";
+import { useI18n } from "../lib/i18n-context";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,6 +13,7 @@ type PlayPayload = {
   videoId: string;
   n: number;
   courseName: string;
+  courseNameAs: string | null;
   title: string;
   youtubeId: string;
   durationS: number;
@@ -69,12 +72,13 @@ export function YoutubePlayer({
   courseId: string;
   videoId: string;
 }) {
+  const { lang, t } = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YtPlayer | null>(null);
   const spanStart = useRef<number | null>(null);
   const lastFlush = useRef(Date.now());
   const [meta, setMeta] = useState<PlayPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -91,7 +95,7 @@ export function YoutubePlayer({
         if (!cancelled) setMeta(payload);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not open the video.");
+        if (!cancelled) setError(err ?? true);
       });
     return () => {
       cancelled = true;
@@ -147,8 +151,7 @@ export function YoutubePlayer({
     const id = setInterval(() => {
       const p = player.current;
       if (!p) return;
-      const t = p.getCurrentTime?.() ?? 0;
-      setNow(t);
+      setNow(p.getCurrentTime?.() ?? 0);
       if (playing && Date.now() - lastFlush.current >= 10_000) void flush(p);
     }, 1000);
     return () => clearInterval(id);
@@ -174,21 +177,23 @@ export function YoutubePlayer({
   }
 
   function seek(s: number) {
+    // Save what was watched before the jump.
+    if (playing && player.current) void flush(player.current);
     player.current?.seekTo(s, true);
     spanStart.current = s;
     setNow(s);
   }
 
-  if (!mounted) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>Loading player…</p>;
-  if (error) return <p style={{ color: "#ce3f45", fontSize: 14 }}>{error}</p>;
-  if (!meta) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>Loading player…</p>;
+  if (!mounted) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>{t("loadingPlayer")}</p>;
+  if (error) return <p style={{ color: "#ce3f45", fontSize: 14 }}>{errorText(lang, error, "videoFailed")}</p>;
+  if (!meta) return <p style={{ color: "#5b6b7e", fontSize: 14 }}>{t("loadingPlayer")}</p>;
 
   const pct = duration > 0 ? Math.min(100, (now / duration) * 100) : 0;
 
   const activeChapter = meta.chapters.reduce((found, chapter, index) => (chapter.startS <= now ? index : found), -1);
 
   const notesHref = meta.pdfId
-    ? `/student/notes?${new URLSearchParams({ fileId: meta.pdfId, title: `${meta.title} — notes`, from: "batch" }).toString()}`
+    ? `/student/notes?${new URLSearchParams({ fileId: meta.pdfId, title: `${meta.title} · ${t("notes")}`, from: "batch" }).toString()}`
     : null;
 
   return (
@@ -209,6 +214,7 @@ export function YoutubePlayer({
           >
             <input
               type="range"
+              aria-label={t("seekBar")}
               min={0}
               max={Math.max(1, Math.floor(duration))}
               value={Math.floor(now)}
@@ -230,7 +236,7 @@ export function YoutubePlayer({
                   fontSize: 12.5,
                 }}
               >
-                {playing ? "Pause" : "Play"}
+                {playing ? t("pause") : t("play")}
               </button>
               <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 12.5 }}>
                 {mmss(now)} / {mmss(duration)}
@@ -241,16 +247,16 @@ export function YoutubePlayer({
         </div>
         <div style={{ padding: "12px 16px 14px" }}>
           <div style={{ fontSize: 12, color: "#8FA9C6", fontWeight: 700 }}>
-            {meta.courseName} · Video {meta.n}
+            {courseTitle(lang, meta.courseName, meta.courseNameAs)} · {t("videoN", { n: meta.n })}
           </div>
           <h1 style={{ margin: "2px 0 0", fontSize: 20, fontWeight: 800 }}>{meta.title}</h1>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
             <span style={{ height: 24, padding: "0 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", color: "#CFE0F2", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>
               <Icon name="clock" size={12} color="#CFE0F2" />
-              <span style={{ marginLeft: 4 }}>{Math.max(1, Math.round(meta.durationS / 60))} min</span>
+              <span style={{ marginLeft: 4 }}>{t("metaMin", { n: Math.max(1, Math.round(meta.durationS / 60)) })}</span>
             </span>
             <span style={{ height: 24, padding: "0 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", color: "#CFE0F2", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>
-              {meta.chapters.length} {meta.chapters.length === 1 ? "chapter" : "chapters"}
+              {t(meta.chapters.length === 1 ? "chapterOne" : "chapterMany", { n: meta.chapters.length })}
             </span>
             {notesHref ? (
               <Link
@@ -268,7 +274,7 @@ export function YoutubePlayer({
                   gap: 4,
                 }}
               >
-                <Icon name="file" size={12} color="#FFD79A" /> Notes
+                <Icon name="file" size={12} color="#FFD79A" /> {t("notes")}
               </Link>
             ) : null}
           </div>
@@ -277,8 +283,8 @@ export function YoutubePlayer({
       {meta.chapters.length > 0 ? (
         <div style={{ marginTop: 16 }}>
           <div className="stu-sec">
-            <h3>Chapters</h3>
-            <span style={{ marginLeft: "auto", fontSize: 12, color: "#5b6b7e" }}>Jump anywhere</span>
+            <h3>{t("chapters")}</h3>
+            <span style={{ marginLeft: "auto", fontSize: 12, color: "#5b6b7e" }}>{t("jumpAnywhere")}</span>
           </div>
           <div className="stu-card" style={{ overflow: "hidden" }}>
             {meta.chapters.map((chapter, index) => (
@@ -332,10 +338,10 @@ export function YoutubePlayer({
         >
           <Icon name="down" size={16} color="#1b60d8" />
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 800 }}>Chapter notes · PDF</div>
-            <div style={{ fontSize: 12, color: "#5b6b7e" }}>Your number is printed on each page</div>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>{t("chapterNotes")}</div>
+            <div style={{ fontSize: 12, color: "#5b6b7e" }}>{t("numberPrinted")}</div>
           </div>
-          <span style={{ color: "#1b60d8", fontWeight: 800, fontSize: 12.5 }}>Open</span>
+          <span style={{ color: "#1b60d8", fontWeight: 800, fontSize: 12.5 }}>{t("open")}</span>
         </Link>
       ) : null}
     </div>

@@ -1,12 +1,15 @@
 import { colors, gradients } from "./tokens";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "./type";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { api, rewriteLocalApiUrl } from "./api";
+import { errorText } from "./i18n";
+import { useI18n } from "./i18n-context";
 import { Icon } from "./icons";
+import { pageReporter } from "./page-reporter";
 import { useSecureScreen } from "./secure-screen";
 
 function stampDate(at: Date) {
@@ -39,12 +42,25 @@ function readerHtml(base64: string) {
 <body>
   <div id="pages"></div>
   <script>
+    // Tells the app which page is open: the one crossing the middle of the screen.
+    let open = 0;
+    let total = 0;
+    function tell() {
+      const sheets = [...document.querySelectorAll("canvas")];
+      const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const now = atEnd ? sheets.length : sheets.filter((s) => s.getBoundingClientRect().top <= window.innerHeight / 2).length;
+      if (now < 1 || now === open) return;
+      open = now;
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ page: now, total: total }));
+    }
+    window.addEventListener("scroll", tell, { passive: true });
     pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const raw = atob("${base64}");
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-    pdfjsLib.getDocument({ data: bytes }).promise.then(async (pdf) => {
+    pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise.then(async (pdf) => {
       const root = document.getElementById("pages");
+      total = pdf.numPages;
       for (let n = 1; n <= pdf.numPages; n += 1) {
         const page = await pdf.getPage(n);
         const viewport = page.getViewport({ scale: 1.2 });
@@ -52,6 +68,7 @@ function readerHtml(base64: string) {
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         root.appendChild(canvas);
+        if (n === 1) tell();
         await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
       }
     });
@@ -76,10 +93,52 @@ export function NotesReader({
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { lang, t } = useI18n();
   const [html, setHtml] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [open, setOpen] = useState<{ page: number; total: number } | null>(null);
+  // A GK chapter remembers how far it was read. Course notes have no such record.
+  const reporter = useRef<ReturnType<typeof pageReporter> | null>(null);
+  const furthest = useRef(0);
   useSecureScreen();
   const label = useMemo(() => `${phone} · ${stampDate(new Date())}`, [phone]);
+
+  useEffect(() => {
+    let cancelled = false;
+    furthest.current = 0;
+    setOpen(null);
+    api<Array<{ id: string; pdfId: string | null }>>("/gk", undefined, token)
+      .then((chapters) => {
+        const chapter = chapters.find((row) => row.pdfId === fileId);
+        if (cancelled || !chapter) return;
+        reporter.current = pageReporter((page) =>
+          api(`/gk/${chapter.id}/pages`, { method: "POST", body: JSON.stringify({ page }) }, token),
+        );
+        if (furthest.current > 0) reporter.current.reached(furthest.current);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      reporter.current = null;
+    };
+  }, [fileId, token]);
+
+  function onMessage(event: { nativeEvent: { data: string } }) {
+    try {
+      const { page, total } = JSON.parse(event.nativeEvent.data) as { page?: unknown; total?: unknown };
+      if (typeof page !== "number" || typeof total !== "number") return;
+      setOpen({ page, total });
+      furthest.current = Math.max(furthest.current, page);
+      reporter.current?.reached(page);
+    } catch {
+      // Not a message from our page.
+    }
+  }
+
+  async function back() {
+    await reporter.current?.settled();
+    onBack();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +150,7 @@ export function NotesReader({
         if (!cancelled) setHtml(readerHtml(toBase64(bytes)));
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not open notes");
+        if (!cancelled) setError(err ?? true);
       });
     return () => {
       cancelled = true;
@@ -101,7 +160,7 @@ export function NotesReader({
   return (
     <LinearGradient colors={[...gradients.screen]} style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} style={styles.back}>
+        <Pressable accessibilityLabel={t("back")} onPress={() => void back()} style={styles.back}>
           <Icon name="chevL" size={20} color={colors.ink} />
         </Pressable>
         <Text style={styles.title}>{title}</Text>
@@ -115,14 +174,17 @@ export function NotesReader({
             </Text>
           ))}
         </View>
-        <Text style={styles.kicker}>{pages ? `Page sheet · ${pages} pages` : "Watermarked notes"}</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Text style={styles.kicker}>{pages ? t("pageSheet", { n: pages }) : t("watermarked")}</Text>
+        {error ? <Text style={styles.error}>{errorText(lang, error, "notesFailed")}</Text> : null}
         {html ? (
-          <WebView originWhitelist={["*"]} source={{ html }} style={styles.webview} />
+          <WebView originWhitelist={["*"]} source={{ html }} onMessage={onMessage} style={styles.webview} />
         ) : !error ? (
-          <Text style={styles.meta}>Opening notes…</Text>
+          <Text style={styles.meta}>{t("openingNotes")}</Text>
         ) : null}
-        <Text style={styles.footer}>Your number is printed on each page</Text>
+        <Text style={styles.footer}>
+          {open ? `${t("pageOf", { n: open.page, total: open.total })} · ` : ""}
+          {t("numberPrinted")}
+        </Text>
       </View>
     </LinearGradient>
   );

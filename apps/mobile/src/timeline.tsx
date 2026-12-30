@@ -1,7 +1,7 @@
 import { colors, gradients } from "./tokens";
 import { sampleIds } from "./types";
-import type { MeResponse } from "./types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import type { MeResponse, MyCourses } from "./types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,7 +11,20 @@ import type { StudentTab } from "./chrome";
 import { Icon, type IconName } from "./icons";
 import { PullRefresh, usePullRefresh } from "./refresh";
 import { Text, TextInput } from "./type";
-import { t, type Lang } from "./i18n";
+import { PromoCarousel, TrendingRow, type HomeContent } from "./home-extras";
+import {
+  courseTitle,
+  dayNumber,
+  errorText,
+  fullDay,
+  greetingKey,
+  monthYear,
+  serverText,
+  shortDay,
+  shortMonth,
+  timelineMeta,
+} from "./i18n";
+import { useI18n } from "./i18n-context";
 
 type Billing = {
   batchName?: string | null;
@@ -42,6 +55,12 @@ type StudentTimeline = {
     progressPct?: number;
     done?: boolean;
     fileId?: string;
+    durationS?: number;
+    chapterCount?: number;
+    questionCount?: number;
+    minutes?: number;
+    opensAt?: string | null;
+    startsAt?: string | null;
   }>;
 };
 
@@ -76,42 +95,8 @@ type GkChapter = {
 
 export type OpenNotes = { fileId: string; title: string; pages?: number };
 
-function greetingNow() {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(new Date()),
-  );
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 function firstName(name: string | null) {
   return name?.trim().split(/\s+/)[0] || "Student";
-}
-
-function dueLabel(day: string) {
-  return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function gkDay(day: string) {
-  const date = new Date(`${day}T00:00:00+05:30`);
-  return {
-    d: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric" }),
-    m: date.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", month: "short" }).toUpperCase(),
-  };
-}
-
-/** S08 · the GK book groups chapters Month → Day (newest first). */
-function gkMonthLabel(day: string) {
-  return new Date(`${day}T00:00:00+05:30`).toLocaleDateString("en-GB", {
-    timeZone: "Asia/Kolkata",
-    month: "long",
-    year: "numeric",
-  });
 }
 
 function Ring({ value }: { value: number }) {
@@ -181,6 +166,7 @@ export function StudentHome({
   onTab,
   onBatch,
   onOpenWatch,
+  onOpenLink,
   onRefreshMe,
 }: {
   token: string;
@@ -189,21 +175,30 @@ export function StudentHome({
   onTab: (tab: StudentTab) => void;
   onBatch: () => void;
   onOpenWatch: (courseId: string, videoId: string) => void;
+  onOpenLink: (link: string) => void;
   onRefreshMe?: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
+  const { lang, t } = useI18n();
+  const [home, setHome] = useState<HomeContent>({ promos: [], trending: [] });
   const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [gk, setGk] = useState<GkChapter[]>([]);
   const [streak, setStreak] = useState(0);
 
   const load = useCallback(async () => {
-    const [billingResult, gkResult, timelineResult, streakResult] = await Promise.allSettled([
+    const [billingResult, gkResult, timelineResult, streakResult, homeResult] = await Promise.allSettled([
       api<Billing>("/me/billing", undefined, token),
       api<GkChapter[]>("/gk", undefined, token),
-      api<StudentTimeline>(`/courses/${sampleIds.courseId}/timeline`, undefined, token),
+      api<MyCourses>("/me/courses", undefined, token).then((mine) =>
+        mine.defaultCourseId
+          ? api<StudentTimeline>(`/courses/${mine.defaultCourseId}/timeline`, undefined, token)
+          : null,
+      ),
       api<{ days: number }>("/me/streak", undefined, token),
+      api<HomeContent>("/me/home", undefined, token),
     ]);
+    if (homeResult.status === "fulfilled") setHome(homeResult.value);
     if (streakResult.status === "fulfilled") setStreak(streakResult.value.days);
     if (billingResult.status === "fulfilled") setBilling(billingResult.value);
     if (gkResult.status === "fulfilled") setGk(gkResult.value);
@@ -226,7 +221,7 @@ export function StudentHome({
     timeline?.items.find((item) => item.type === "video" && !item.locked);
   const mocks = timeline?.items.filter((item) => item.type === "mock").length ?? 0;
   const today = gk[0];
-  const stamp = today ? gkDay(today.date) : null;
+  const stamp = today ? { d: dayNumber(today.date), m: shortMonth(lang, today.date).toUpperCase() } : null;
 
   return (
     <ScrollView
@@ -244,7 +239,7 @@ export function StudentHome({
             <Text style={styles.avText}>{(firstName(me?.name ?? null)[0] ?? "S").toUpperCase()}</Text>
           </View>
           <View style={{ marginLeft: 10, flex: 1 }}>
-            <Text style={styles.greet}>{greetingNow()}</Text>
+            <Text style={styles.greet}>{t(greetingKey())}</Text>
             <Text style={styles.name}>{firstName(me?.name ?? null)}</Text>
           </View>
           <View style={styles.bell}>
@@ -256,7 +251,7 @@ export function StudentHome({
             {streak > 0 ? (
               <View style={[styles.batchChip, { backgroundColor: colors.greenL }]}>
                 <Icon name="flame" size={12} color={colors.green} stroke={2.4} />
-                <Text style={[styles.batchChipText, { color: "#0A5C38" }]}>{streak}-day streak</Text>
+                <Text style={[styles.batchChipText, { color: "#0A5C38" }]}>{t("dayStreak", { n: streak })}</Text>
               </View>
             ) : null}
             {timeline ? (
@@ -267,7 +262,7 @@ export function StudentHome({
             ) : null}
           </View>
         ) : null}
-        <Text style={styles.lbl}>Continue where you stopped</Text>
+        <Text style={styles.lbl}>{t("continueWhere")}</Text>
         {continueItem && timeline ? (
           <Pressable
             style={styles.continue}
@@ -281,7 +276,8 @@ export function StudentHome({
             </LinearGradient>
             <View style={{ flex: 1 }}>
               <Text style={styles.meta}>
-                {timeline.course.name} · Video {continueItem.videoN}
+                {courseTitle(lang, timeline.course.name, timeline.course.nameAs)} ·{" "}
+                {t("videoN", { n: continueItem.videoN ?? "" })}
               </Text>
               <Text style={styles.videoTitle}>{continueItem.title}</Text>
               <View style={styles.bar}>
@@ -293,7 +289,7 @@ export function StudentHome({
         ) : (
           <View style={styles.card}>
             <Text style={styles.meta}>
-              {timeline ? "You are up to date on this course." : "Your batch timeline opens after access is granted."}
+              {timeline ? t("upToDate") : t("noAccess")}
             </Text>
           </View>
         )}
@@ -305,8 +301,8 @@ export function StudentHome({
               <Icon name="cal" size={17} color={colors.green} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.payTitle}>Next instalment ₹{billing.next.amount.toLocaleString("en-IN")}</Text>
-              <Text style={styles.paySub}>Due {dueLabel(billing.next.dueDate)} · keeps your access active</Text>
+              <Text style={styles.payTitle}>{t("nextInstalment")} ₹{billing.next.amount.toLocaleString("en-IN")}</Text>
+              <Text style={styles.paySub}>{t("dueOn", { date: shortDay(lang, billing.next.dueDate) })} · {t("keepsAccess")}</Text>
             </View>
             <Pressable
               style={styles.payBtn}
@@ -319,26 +315,38 @@ export function StudentHome({
                 await Linking.openURL(rewriteLocalApiUrl(link.url));
               }}
             >
-              <Text style={styles.payBtnText}>Pay</Text>
+              <Text style={styles.payBtnText}>{t("pay")}</Text>
             </Pressable>
           </LinearGradient>
         ) : null}
+        {home.promos.length > 0 ? (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={[styles.secTitle, { marginBottom: 10 }]}>{t("startingSoon")}</Text>
+            <PromoCarousel items={home.promos} onOpen={onOpenLink} />
+          </View>
+        ) : null}
+        {home.trending.length > 0 ? (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={[styles.secTitle, { marginBottom: 10 }]}>{t("trending")}</Text>
+            <TrendingRow items={home.trending} onOpen={onOpenLink} />
+          </View>
+        ) : null}
         <View style={styles.tiles}>
-          <Tile icon="book" color="#1A75BC" title="GK today" sub={`${gk.length} new`} onPress={() => onTab("gk")} />
-          <Tile icon="clip" color="#7A4FD6" title="Mock tests" sub={`${mocks} on the timeline`} onPress={() => onTab("mocks")} />
+          <Tile icon="book" color="#1A75BC" title={t("gkToday")} sub={t("gkNew", { n: gk.length })} onPress={() => onTab("gk")} />
+          <Tile icon="clip" color="#7A4FD6" title={t("mockTests")} sub={t("onTimeline", { n: mocks })} onPress={() => onTab("mocks")} />
           <Tile
             icon="layers"
             color="#C2410C"
-            title="My batch"
-            sub={`${timeline?.courses.length ?? 0} ${(timeline?.courses.length ?? 0) === 1 ? "course" : "courses"}`}
+            title={t("myBatch")}
+            sub={t(timeline?.courses.length === 1 ? "courseOne" : "courseMany", { n: timeline?.courses.length ?? 0 })}
             onPress={onBatch}
           />
-          <Tile icon="help" color="#15924A" title="My doubts" sub="Opens with the learning track" />
+          <Tile icon="help" color="#15924A" title={t("myDoubts")} sub={t("doubtsSoon")} />
         </View>
         <View style={styles.caHead}>
-          <Text style={styles.secTitle}>Today&apos;s current affairs</Text>
+          <Text style={styles.secTitle}>{t("todayCa")}</Text>
           <Pressable onPress={() => onTab("gk")}>
-            <Text style={styles.openBook}>Open book</Text>
+            <Text style={styles.openBook}>{t("openBook")}</Text>
           </Pressable>
         </View>
         {today && stamp ? (
@@ -353,14 +361,14 @@ export function StudentHome({
               <Text style={styles.metaBold}>{stamp.m}</Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.newChip}>NEW</Text>
+              <Text style={styles.newChip}>{t("isNew")}</Text>
               <Text style={styles.otherTitle}>{today.title}</Text>
-              <Text style={styles.meta}>{today.pages} pages</Text>
+              <Text style={styles.meta}>{t("pagesCount", { n: today.pages })}</Text>
             </View>
           </Pressable>
         ) : (
           <View style={styles.card}>
-            <Text style={styles.meta}>No current-affairs chapter is published yet.</Text>
+            <Text style={styles.meta}>{t("noCa")}</Text>
           </View>
         )}
       </View>
@@ -370,37 +378,64 @@ export function StudentHome({
 
 export function StudentBatch({
   token,
+  linkedCourseId,
   onOpenNotes,
   onOpenWatch,
   onOpenMocks,
   onBack,
 }: {
   token: string;
+  /** The course named by a link. Without one, the student's own course opens. */
+  linkedCourseId?: string;
   onOpenNotes: (notes: OpenNotes) => void;
   onOpenWatch: (courseId: string, videoId: string) => void;
-  onOpenMocks: () => void;
+  onOpenMocks: (mockId?: string) => void;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [courseId, setCourseId] = useState<string>(sampleIds.courseId);
+  const { lang, t } = useI18n();
+  const [mine, setMine] = useState<MyCourses | null>(null);
+  const [picked, setPicked] = useState<string | null>(linkedCourseId ?? null);
+  const courseId = picked ?? mine?.defaultCourseId ?? null;
   const [timeline, setTimeline] = useState<StudentTimeline | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  /** The course on screen now, so a slow reply for the last one is dropped. */
+  const wanted = useRef(courseId);
+  wanted.current = courseId;
 
-  const load = useCallback(async () => {
+  const loadCourses = useCallback(async () => {
+    try {
+      setMine(await api<MyCourses>("/me/courses", undefined, token));
+    } catch (err: unknown) {
+      setError(err);
+    }
+  }, [token]);
+
+  const loadTimeline = useCallback(async () => {
+    if (!courseId) return;
     try {
       const next = await api<StudentTimeline>(`/courses/${courseId}/timeline`, undefined, token);
+      if (wanted.current !== courseId) return;
       setTimeline(next);
       setError(null);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "No access");
+      if (wanted.current === courseId) setError(err);
     }
   }, [courseId, token]);
 
   useEffect(() => {
+    void loadCourses();
+  }, [loadCourses]);
+
+  useEffect(() => {
     setTimeline(null);
     setError(null);
-    void load();
-  }, [courseId, token, load]);
+    void loadTimeline();
+  }, [loadTimeline]);
+
+  const load = useCallback(async () => {
+    await Promise.all([loadCourses(), loadTimeline()]);
+  }, [loadCourses, loadTimeline]);
 
   const { refreshing, onRefresh } = usePullRefresh(load);
 
@@ -414,34 +449,43 @@ export function StudentBatch({
     >
       <Pressable onPress={onBack} style={styles.backRow}>
         <Icon name="chevL" size={18} color={colors.blue} />
-        <Text style={styles.back}>Home</Text>
+        <Text style={styles.back}>{t("navHome")}</Text>
       </Pressable>
-      <Text style={styles.heading}>My batch</Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Text style={styles.heading}>{t("myBatch")}</Text>
+      {error ? <Text style={styles.error}>{errorText(lang, error, "noAccess")}</Text> : null}
+      {mine && !courseId ? (
+        <View style={styles.card}>
+          <Text style={[styles.meta, { flex: 1 }]}>{t("noCourse")}</Text>
+        </View>
+      ) : null}
+      {mine && mine.courses.length > 0 ? (
+        <View style={styles.tabs}>
+          {mine.courses.map((course) => (
+            <Pressable
+              key={course.id}
+              onPress={() => setPicked(course.id)}
+              style={[styles.chip, course.id === courseId ? styles.chipOn : styles.chipOff]}
+            >
+              <Text style={course.id === courseId ? styles.chipOnText : styles.chipOffText}>
+                {courseTitle(lang, course.name, course.nameAs)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {timeline ? (
         <>
           <View style={styles.card}>
             <Ring value={timeline.course.completionPct} />
             <View style={{ flex: 1 }}>
               <Text style={styles.batch}>{timeline.course.batchName}</Text>
-              <Text style={styles.course}>{timeline.course.name}</Text>
+              <Text style={styles.course}>{courseTitle(lang, timeline.course.name, timeline.course.nameAs)}</Text>
               <Text style={styles.meta}>
-                {timeline.course.teacherName} · {timeline.course.videoCount} videos
+                {timeline.course.teacherName} · {t("videosCount", { n: timeline.course.videoCount })}
               </Text>
             </View>
           </View>
-          <View style={styles.tabs}>
-            {timeline.courses.map((course) => (
-              <Pressable
-                key={course.id}
-                onPress={() => setCourseId(course.id)}
-                style={[styles.chip, course.id === timeline.course.id ? styles.chipOn : styles.chipOff]}
-              >
-                <Text style={course.id === timeline.course.id ? styles.chipOnText : styles.chipOffText}>{course.name}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.railWrap}>
+          <View style={[styles.railWrap, { marginTop: 12 }]}>
             <View style={styles.rail} />
             {timeline.items.map((item) => {
               if (item.type === "video") {
@@ -461,16 +505,16 @@ export function StudentBatch({
                     <Pressable
                       disabled={locked || !item.refId}
                       onPress={() => {
-                        if (!locked && item.refId) onOpenWatch(courseId, item.refId);
+                        if (!locked && item.refId) onOpenWatch(timeline.course.id, item.refId);
                       }}
                       style={[styles.videoCard, locked ? { opacity: 0.62 } : null]}
                     >
                       <Text style={styles.eyebrow}>
-                        VIDEO {item.videoN} · {item.meta}
+                        {t("videoN", { n: item.videoN ?? "" }).toUpperCase()} · {timelineMeta(lang, item)}
                       </Text>
                       <Text style={styles.batchVideoTitle}>{item.title}</Text>
                       {locked ? (
-                        <Text style={styles.lock}>{item.lockReason ?? "Unlocks after the mock"}</Text>
+                        <Text style={styles.lock}>{item.lockReason ? serverText(lang, item.lockReason) : t("locked")}</Text>
                       ) : (
                         <View style={styles.progressRow}>
                           <View style={styles.bar}>
@@ -496,7 +540,7 @@ export function StudentBatch({
                   style={styles.otherRow}
                   onPress={() => {
                     if (item.type === "pdf" && item.fileId) onOpenNotes({ fileId: item.fileId, title: item.title });
-                    if (item.type === "mock") onOpenMocks();
+                    if (item.type === "mock") onOpenMocks(item.refId);
                   }}
                 >
                   <View style={[styles.dot, { borderColor: color, borderRadius: item.type === "mock" ? 4 : 8 }]} />
@@ -504,7 +548,7 @@ export function StudentBatch({
                     <Icon name={KIND_ICON[item.type]} size={17} color={color} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.otherTitle}>{item.title}</Text>
-                      <Text style={styles.meta}>{item.meta}</Text>
+                      <Text style={styles.meta}>{timelineMeta(lang, item)}</Text>
                     </View>
                     <Icon name="chevR" size={16} color={colors.mut2} />
                   </View>
@@ -520,6 +564,7 @@ export function StudentBatch({
 
 export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: (notes: OpenNotes) => void }) {
   const insets = useSafeAreaInsets();
+  const { lang, t } = useI18n();
   const [gk, setGk] = useState<GkChapter[]>([]);
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
@@ -540,7 +585,7 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
   // S08 · search + tag filter over the published list; Month → Day, newest first.
   const allTags = useMemo(() => {
     const seen = new Set<string>();
-    for (const chapter of gk) for (const t of chapter.tags ?? []) seen.add(t);
+    for (const chapter of gk) for (const name of chapter.tags ?? []) seen.add(name);
     return [...seen];
   }, [gk]);
   const visible = useMemo(() => {
@@ -557,13 +602,13 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
   const byMonth = useMemo(() => {
     const groups = new Map<string, GkChapter[]>();
     for (const chapter of visible) {
-      const label = gkMonthLabel(chapter.date);
+      const label = monthYear(lang, chapter.date);
       const list = groups.get(label);
       if (list) list.push(chapter);
       else groups.set(label, [chapter]);
     }
     return [...groups.entries()];
-  }, [visible]);
+  }, [visible, lang]);
 
   async function markRead(chapter: GkChapter) {
     setMarking(chapter.id);
@@ -583,44 +628,50 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
       overScrollMode="always"
       refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
     >
-      <Text style={styles.heading}>GK & CA</Text>
+      <Text style={styles.heading}>{t("navGk")}</Text>
       <LinearGradient colors={[...gradients.gk]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gkHero}>
         <View style={styles.gkBook} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.gkHeroTitle}>The Scordemy CA Book</Text>
+          <Text style={styles.gkHeroTitle}>{t("caBook")}</Text>
           <Text style={styles.gkHeroSub}>
-            {gk.length} {gk.length === 1 ? "chapter" : "chapters"} · {pages} pages · a new chapter every morning
+            {t(gk.length === 1 ? "chapterOne" : "chapterMany", { n: gk.length })} · {t("pagesCount", { n: pages })} ·{" "}
+            {t("newEveryMorning")}
           </Text>
         </View>
       </LinearGradient>
       <TextInput
         value={q}
         onChangeText={setQ}
-        placeholder="Search chapters and tags…"
+        placeholder={t("searchGk")}
         placeholderTextColor={colors.mut2}
         style={styles.gkSearch}
       />
       {allTags.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gkTags}>
-          {allTags.map((t) => (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={styles.gkTags}
+        >
+          {allTags.map((name) => (
             <Pressable
-              key={t}
-              onPress={() => setTag(tag === t ? "" : t)}
-              style={[styles.gkTagChip, tag === t ? styles.gkTagOn : null]}
+              key={name}
+              onPress={() => setTag(tag === name ? "" : name)}
+              style={[styles.gkTagChip, tag === name ? styles.gkTagOn : null]}
             >
-              <Text style={[styles.gkTagText, tag === t ? styles.gkTagTextOn : null]}>{t}</Text>
+              <Text style={[styles.gkTagText, tag === name ? styles.gkTagTextOn : null]}>{name}</Text>
             </Pressable>
           ))}
         </ScrollView>
       ) : null}
       {gk.length > 0 && visible.length === 0 ? (
-        <Text style={[styles.meta, { textAlign: "center", paddingVertical: 14 }]}>Nothing matches your search.</Text>
+        <Text style={[styles.meta, { textAlign: "center", paddingVertical: 14 }]}>{t("noMatch")}</Text>
       ) : null}
       {byMonth.map(([month, chapters]) => (
         <View key={month}>
           <Text style={styles.gkMonthLabel}>{month}</Text>
           {chapters.map((chapter) => {
-            const stamp = gkDay(chapter.date);
+            const stamp = { d: dayNumber(chapter.date), m: shortMonth(lang, chapter.date).toUpperCase() };
             const isRead = Boolean(chapter.read);
             const pct = chapter.pages > 0 ? Math.min(100, Math.round(((chapter.maxPage ?? 0) / chapter.pages) * 100)) : 0;
             return (
@@ -642,7 +693,8 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
                       <Icon name="chevR" size={16} color={colors.mut2} />
                     </View>
                     <Text style={styles.meta}>
-                      {chapter.pages} pages{chapter.tags?.length ? ` · ${chapter.tags.join(" · ")}` : ""} · your number is printed on each page
+                      {t("pagesCount", { n: chapter.pages })}
+                      {chapter.tags?.length ? ` · ${chapter.tags.join(" · ")}` : ""} · {t("numberPrinted")}
                     </Text>
                     <View style={styles.gkReadBar}>
                       <View
@@ -654,14 +706,14 @@ export function StudentGk({ token, onOpenNotes }: { token: string; onOpenNotes: 
                     </View>
                   </Pressable>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                    <Text style={styles.meta}>{isRead ? "Read" : `${pct}% read`}</Text>
+                    <Text style={styles.meta}>{isRead ? t("read") : t("percentRead", { n: pct })}</Text>
                     {!isRead ? (
                       <Pressable
                         onPress={() => void markRead(chapter)}
                         disabled={marking === chapter.id}
                         style={styles.gkMarkBtn}
                       >
-                        <Text style={styles.gkMarkText}>{marking === chapter.id ? "…" : "Mark as read"}</Text>
+                        <Text style={styles.gkMarkText}>{marking === chapter.id ? "…" : t("markRead")}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -690,7 +742,7 @@ export function StudentYou({
   const [billing, setBilling] = useState<Billing | null>(null);
   const [history, setHistory] = useState<Array<{ attemptId: string; title: string; score: number; percent: number | null; rank: number | null }>>([]);
   const [until, setUntil] = useState<string | null>(null);
-  const lang = me?.lang === "as" ? "as" : "en";
+  const { lang, setLang, t } = useI18n();
   const load = useCallback(async () => {
     try {
       setBilling(await api<Billing>("/me/billing", undefined, token));
@@ -727,8 +779,8 @@ export function StudentYou({
       refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void onRefresh()} offset={insets.top} />}
     >
       <View style={styles.youHead}>
-        <Text style={styles.heading}>You</Text>
-        <Pressable style={styles.iconBtn} onPress={() => void onSignOut()}>
+        <Text style={styles.heading}>{t("navYou")}</Text>
+        <Pressable accessibilityLabel={t("logout")} style={styles.iconBtn} onPress={() => void onSignOut()}>
           <Icon name="logout" size={17} color={colors.ink} />
         </Pressable>
       </View>
@@ -741,13 +793,13 @@ export function StudentYou({
           <Text style={styles.meta}>{me?.phone}</Text>
         </View>
         <View style={styles.planChip}>
-          <Text style={styles.planChipText}>{me?.plan === "paid" ? "Paid" : "Free"}</Text>
+          <Text style={styles.planChipText}>{me?.plan === "paid" ? t("paid") : t("free")}</Text>
         </View>
       </View>
-      <Text style={[styles.lbl, { marginTop: 18 }]}>{t(lang as Lang, "results")}</Text>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>{t("results")}</Text>
       <View style={[styles.card, { flexDirection: "column", alignItems: "stretch" }]}>
         {history.length === 0 ? (
-          <Text style={styles.meta}>{t(lang as Lang, "noResults")}</Text>
+          <Text style={styles.meta}>{t("noResults")}</Text>
         ) : (
           <>
             <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, height: 120 }}>
@@ -774,17 +826,17 @@ export function StudentYou({
             </View>
             {history[history.length - 1]?.rank != null ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line2 }}>
-                <Text style={styles.meta}>Latest rank</Text>
+                <Text style={styles.meta}>{t("latestRank")}</Text>
                 <Text style={styles.otherTitle}>#{history[history.length - 1].rank}</Text>
               </View>
             ) : null}
           </>
         )}
       </View>
-      <Text style={[styles.lbl, { marginTop: 18 }]}>Access</Text>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>{t("access")}</Text>
       <View style={[styles.card, { flexDirection: "column", alignItems: "stretch" }]}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={styles.otherTitle}>{billing?.batchName ?? (me?.plan === "paid" ? "Paid batch" : "Free")}</Text>
+          <Text style={styles.otherTitle}>{billing?.batchName ?? (me?.plan === "paid" ? t("paid") : t("free"))}</Text>
           {until ? (
             <View style={styles.planChip}>
               <Text style={styles.planChipText}>
@@ -796,21 +848,21 @@ export function StudentYou({
                       86400000,
                   ),
                 )}{" "}
-                days left
+                {t("daysLeft")}
               </Text>
             </View>
           ) : null}
         </View>
         <Text style={styles.meta}>
           {until
-            ? `Valid till ${new Date(until).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`
-            : "No live grant yet"}
+            ? `${t("accessUntil")} ${fullDay(lang, until)}`
+            : t("noGrant")}
         </Text>
       </View>
-      <Text style={[styles.lbl, { marginTop: 18 }]}>{t(lang as Lang, "instalments")}</Text>
+      <Text style={[styles.lbl, { marginTop: 18 }]}>{t("instalments")}</Text>
       <View style={[styles.card, { flexDirection: "column", alignItems: "stretch", paddingVertical: 4 }]}>
         {(billing?.instalments ?? []).length === 0 ? (
-          <Text style={[styles.meta, { paddingVertical: 10 }]}>{t(lang as Lang, "noInstalments")}</Text>
+          <Text style={[styles.meta, { paddingVertical: 10 }]}>{t("noInstalments")}</Text>
         ) : (
           (billing?.instalments ?? []).map((row, index) => (
             <View
@@ -826,11 +878,11 @@ export function StudentYou({
               <View style={{ flex: 1 }}>
                 <Text style={styles.otherTitle}>₹{row.amount.toLocaleString("en-IN")}</Text>
                 <Text style={styles.meta}>
-                  Instalment {index + 1} · {dueLabel(row.dueDate)}
+                  {t("instalmentN", { n: index + 1 })} · {shortDay(lang, row.dueDate)}
                 </Text>
               </View>
               {row.status === "paid" ? (
-                <Text style={{ color: colors.green, fontWeight: "800", fontSize: 12 }}>Paid</Text>
+                <Text style={{ color: colors.green, fontWeight: "800", fontSize: 12 }}>{t("paid")}</Text>
               ) : (
                 <Pressable
                   style={styles.payBtn}
@@ -843,7 +895,7 @@ export function StudentYou({
                     await Linking.openURL(rewriteLocalApiUrl(link.url));
                   }}
                 >
-                  <Text style={styles.payBtnText}>Pay now</Text>
+                  <Text style={styles.payBtnText}>{t("payNow")}</Text>
                 </Pressable>
               )}
             </View>
@@ -851,25 +903,28 @@ export function StudentYou({
         )}
       </View>
       <View style={[styles.card, { marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
-        <Text style={styles.otherTitle}>{t(lang as Lang, "language")}</Text>
+        <Text style={styles.otherTitle}>{t("language")}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
           {(["en", "as"] as const).map((next) => (
             <Pressable
               key={next}
               onPress={() => {
-                void api("/me", { method: "PATCH", body: JSON.stringify({ lang: next }) }, token).then(() => onRefreshMe?.());
+                setLang(next);
+                void api("/me", { method: "PATCH", body: JSON.stringify({ lang: next }) }, token)
+                  .then(() => onRefreshMe?.())
+                  .catch(() => undefined);
               }}
               style={[styles.planChip, lang === next ? null : { backgroundColor: colors.line2 }]}
             >
               <Text style={[styles.planChipText, lang === next ? null : { color: colors.mut }]}>
-                {t(lang as Lang, next === "en" ? "english" : "assamese")}
+                {t(next === "en" ? "english" : "assamese")}
               </Text>
             </Pressable>
           ))}
         </View>
       </View>
       <Pressable style={styles.logoutBtn} onPress={() => void onSignOut()}>
-        <Text style={styles.logoutBtnText}>Log out</Text>
+        <Text style={styles.logoutBtnText}>{t("logout")}</Text>
       </Pressable>
     </ScrollView>
   );

@@ -90,7 +90,7 @@ A daily job marks unpaid instalments overdue after the due date in Asia/Kolkata.
 - `GET /files/:fileId/content` serves the bytes only when `uid`, `exp`, and `sig` match. An unsigned or expired link is refused. Storage keys and bucket URLs are never returned.
 - A student download is watermarked with that student's phone and the date. Staff downloads are the original file.
 - A student can open a course PDF only after `hasAccess` for that course. Timeline notes use the same signed URL, and only after the item is visible and released.
-- `GET /gk` lists published chapters the student may read. Audience `all` is open to any signed-in student. Audience `paid` needs a live grant. A GK PDF opens through the same 10-minute signed URL.
+- `GET /gk` lists published chapters the student may read. Audience `all` is open to any signed-in student. Audience `paid` needs a live grant. A GK PDF opens through the same 10-minute signed URL. The student readers send the furthest page to `POST /gk/:chapterId/pages` `{ page }`; the server marks the chapter read at 50% of its pages.
 
 ## Audit
 
@@ -124,8 +124,19 @@ Admin creates `schedule` rows for a class or doubt session, with syllabus topics
 
 - `GET /me/streak` returns `{ days }`: consecutive India days with at least 5 minutes of unique watch time. Today adds to the count once it qualifies; until then the count stands at yesterday.
 - `GET /mocks/course` and `GET /mocks/general` rows carry `attemptStatus`: `none`, `started`, or `submitted`. A student has one attempt per mock.
-- An attempt still open when its mock closes is scored by the server from the answers saved before the close. A job runs every minute, and the student's own mock reads trigger it too. `submittedAt` is the close time. Saves after the close are refused.
-- `GET /courses/:courseId/videos/:videoId` also returns `courseName` and `pdfId`.
+- A student's time ends `minutes` after they press Start, or at `closes_at`, whichever comes first. With no `closes_at` the test ends for everyone at `opens_at` + `minutes`. `POST /mocks/:mockId/start` returns that end as `closesAt`, with `remainingSeconds`. In the mock lists `closesAt` is still the test's own closing time.
+- An attempt still open when its time ends is scored by the server from the answers saved in time. A job runs every minute, and the student's own mock reads trigger it too. `submittedAt` is the moment their time ended. Saves after that are refused.
+- `GET /courses/:courseId/videos/:videoId` also returns `courseName`, `courseNameAs` and `pdfId`.
+
+## Student courses and Home
+
+- `GET /me/courses` returns `{ defaultCourseId, courses: [{ id, name, nameAs, batchId, batchName }] }`. It lists only courses with a live grant. `defaultCourseId` is the course watched last, else the first one, else null. Home and My batch use it. Do not put a fixed course id in a client.
+- `GET /me/home` returns `{ promos, trending }`. Each item is `{ id, title, titleAs, sub, kicker, badge, meta, theme, link }`.
+- Both lists come from the `home_items` table: `kind` (`promo` or `trending`), `position`, `live`, and optional `starts_at` and `ends_at`. Only live items inside those times are returned. The admin screen that edits them is B11. Until it exists, rows are added by hand.
+- `theme` is one of `blue`, `sky`, `mint`, `teal`, `indigo`, `green`.
+- `link` is an `https://` address or a student path. Anything else is returned as null.
+- Student paths are the same on web and phone: `/student`, `/student/batch?courseId=`, `/student/watch?courseId=&videoId=`, `/student/mocks?mock=`, `/student/gk`, `/student/notes?fileId=&title=&pages=`, `/student/you`. The phone also opens `scordemy://batch?courseId=` and so on. Push messages should carry one of these.
+- A link opens a screen only. Access is still checked by the server.
 
 ## Paid students
 

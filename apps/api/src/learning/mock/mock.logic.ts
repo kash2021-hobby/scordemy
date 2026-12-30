@@ -55,6 +55,20 @@ export function mockClosesAt(mock: { opensAt: Date | null; closesAt: Date | null
   return new Date();
 }
 
+/**
+ * When one student's time is up: `minutes` after they pressed Start, or when the
+ * test closes, whichever comes first. A practice test can stay open for weeks and
+ * still give each student 30 minutes. The Sunday test closes for everyone at once.
+ */
+export function attemptEndsAt(
+  mock: { opensAt: Date | null; closesAt: Date | null; minutes: number },
+  startedAt: Date,
+): Date {
+  const own = startedAt.getTime() + mock.minutes * 60 * 1000;
+  if (!mock.closesAt && !mock.opensAt) return new Date(own);
+  return new Date(Math.min(own, mockClosesAt(mock).getTime()));
+}
+
 export type MockPhase = "not-open" | "open" | "closed";
 
 export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }, now: Date): MockPhase {
@@ -63,17 +77,17 @@ export function mockPhase(mock: { opensAt: Date | null; closesAt: Date | null; m
 }
 
 /**
- * What a submission counts. While the test is open, the answers sent with it.
+ * What a submission counts. While the student has time, the answers sent with it.
  * After the clock, only what was already saved, and the attempt is dated to the
- * moment the test closed.
+ * moment their time ended.
  */
 export function finalSubmission(
-  mock: { opensAt: Date | null; closesAt: Date | null; minutes: number },
+  endsAt: Date,
   saved: AnswerMap,
   sent: AnswerMap,
   now: Date,
 ): { answers: AnswerMap; submittedAt: Date } {
-  if (mockPhase(mock, now) === "closed") return { answers: saved, submittedAt: mockClosesAt(mock) };
+  if (endsAt.getTime() < now.getTime()) return { answers: saved, submittedAt: endsAt };
   return { answers: sent, submittedAt: now };
 }
 
@@ -81,8 +95,8 @@ export function finalSubmission(
  * Server-authoritative countdown. The client renders from this clock, never from
  * its own local timer — closing the app does not stop it.
  */
-export function remainingSeconds(mock: { opensAt: Date | null; closesAt: Date | null; minutes: number }, now: Date): number {
-  return Math.max(0, Math.ceil((mockClosesAt(mock).getTime() - now.getTime()) / 1000));
+export function remainingSeconds(endsAt: Date, now: Date): number {
+  return Math.max(0, Math.ceil((endsAt.getTime() - now.getTime()) / 1000));
 }
 
 /** A question carrying just enough for the result screen to review a wrong answer. */

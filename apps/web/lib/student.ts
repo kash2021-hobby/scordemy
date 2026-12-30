@@ -30,8 +30,35 @@ export type Timeline = {
     progressPct?: number;
     done?: boolean;
     fileId?: string;
+    durationS?: number;
+    chapterCount?: number;
+    questionCount?: number;
+    minutes?: number;
+    opensAt?: string | null;
+    startsAt?: string | null;
   }>;
 };
+
+/** GET /me/courses: every course the student can open, and which one to open first. */
+export type MyCourses = {
+  defaultCourseId: string | null;
+  courses: Array<{ id: string; name: string; nameAs: string | null; batchId: string; batchName: string }>;
+};
+
+export type HomeCard = {
+  id: string;
+  title: string;
+  titleAs: string | null;
+  sub: string | null;
+  kicker: string | null;
+  badge: string | null;
+  meta: string | null;
+  theme: "blue" | "sky" | "mint" | "teal" | "indigo" | "green";
+  link: string | null;
+};
+
+/** GET /me/home: the promo carousel and the trending row. */
+export type HomeContent = { promos: HomeCard[]; trending: HomeCard[] };
 
 export type Billing = {
   batchName: string | null;
