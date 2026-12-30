@@ -17,11 +17,13 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { Text, TextInput, type TextInputInstance } from "./src/type";
 import { api, onSessionExpired } from "./src/api";
 import { TabBar, type StudentTab } from "./src/chrome";
+import { CreateAccount } from "./src/create-account";
 import { errorText, type Lang } from "./src/i18n";
 import { I18nProvider, useI18n } from "./src/i18n-context";
 import { Icon } from "./src/icons";
 import { parseStudentLink, type StudentLink } from "./src/links";
 import { NotesReader } from "./src/notes-reader";
+import { needsProfile } from "./src/profile";
 import { clearSession, deviceFingerprint, readAccessToken, readRefreshToken, saveSession } from "./src/session";
 import { StudentMocks } from "./src/mocks";
 import { VideoPlayer } from "./src/player";
@@ -156,8 +158,10 @@ function Login({ onSignedIn }: { onSignedIn: (token: string) => void }) {
         }),
       });
       await saveSession(session.accessToken, session.refreshToken);
-      if (session.user.role === "student" && pickedLang && pickedLang !== session.user.lang) {
-        await api("/me", { method: "PATCH", body: JSON.stringify({ lang: pickedLang }) }, session.accessToken).catch(
+      // A new account starts in the language of the login page.
+      const wanted = needsProfile(session.user) ? lang : pickedLang;
+      if (session.user.role === "student" && wanted && wanted !== session.user.lang) {
+        await api("/me", { method: "PATCH", body: JSON.stringify({ lang: wanted }) }, session.accessToken).catch(
           () => undefined,
         );
       }
@@ -343,11 +347,12 @@ function Home({
 
   // Only students have these screens. During a test the link waits, so no answer is lost.
   const role = me?.role;
+  const isNew = me ? needsProfile(me) : false;
   useEffect(() => {
-    if (!link || !role || inTest) return;
+    if (!link || !role || isNew || inTest) return;
     onLinkUsed();
     if (role === "student") openLink(link);
-  }, [link, role, inTest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [link, role, isNew, inTest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A card on Home: one of our screens opens here, anything else in the browser. */
   function openCard(url: string) {
@@ -395,6 +400,10 @@ function Home({
     });
     await clearSession();
     onSignedOut();
+  }
+
+  if (me && isNew) {
+    return <CreateAccount token={token} me={me} onSaved={setMe} onChangeNumber={() => void signOut()} />;
   }
 
   if (watch) {

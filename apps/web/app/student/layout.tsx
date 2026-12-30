@@ -3,6 +3,7 @@
 import { Icon, type IconName } from "../../components/icons";
 import { loadMe, logout } from "../../lib/api";
 import { loginPathHere } from "../../lib/links";
+import { needsProfile } from "../../lib/profile";
 import { I18nProvider, useI18n } from "../../lib/i18n-context";
 import type { I18nKey } from "../../lib/i18n";
 import Link from "next/link";
@@ -27,6 +28,8 @@ function Shell({ children }: { children: React.ReactNode }) {
     loadMe()
       .then((user) => {
         if (user.role !== "student") router.replace("/");
+        // The login page asks a new student for a name and district.
+        else if (needsProfile(user)) router.replace(loginPathHere());
       })
       .catch(() => router.replace(loginPathHere()));
   }, [router]);

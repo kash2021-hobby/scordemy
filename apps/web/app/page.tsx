@@ -4,10 +4,11 @@ import { Icon } from "../components/icons";
 import { type Lang, errorText } from "../lib/i18n";
 import { I18nProvider, useI18n } from "../lib/i18n-context";
 import { safeNext } from "../lib/links";
+import { districtOptions, needsProfile } from "../lib/profile";
 import type { SendOtpResponse, VerifyOtpResponse } from "../lib/types";
 import { useRouter } from "next/navigation";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { api, deviceFingerprint, homeForRole, writeCachedMe } from "../lib/api";
+import { api, deviceFingerprint, homeForRole, logout, type SessionUser, writeCachedMe } from "../lib/api";
 
 function digitsOnly(value: string) {
   return value.replace(/\D/g, "").slice(0, 10);
@@ -41,15 +42,52 @@ function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const boxes = useRef<Array<HTMLInputElement | null>>([]);
+  /** A signed-in student who still has to give a name and district. */
+  const [newStudent, setNewStudent] = useState<SessionUser | null>(null);
+  const [name, setName] = useState("");
+  const [district, setDistrict] = useState("");
 
   useEffect(() => {
-    api<{ id: string; phone: string; name: string | null; role: string; plan: string; lang: string }>("/me")
+    api<SessionUser>("/me")
       .then((user) => {
         writeCachedMe(user);
-        router.replace(afterLogin(user.role));
+        if (needsProfile(user)) askProfile(user);
+        else router.replace(afterLogin(user.role));
       })
       .catch(() => undefined);
   }, [router]);
+
+  function askProfile(user: SessionUser) {
+    setName(user.name ?? "");
+    setDistrict(user.district ?? "");
+    setNewStudent(user);
+  }
+
+  async function createAccount(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const user = await api<SessionUser>("/me", {
+        method: "PATCH",
+        body: JSON.stringify({ name: name.trim(), district, lang }),
+      });
+      writeCachedMe(user);
+      router.replace(afterLogin(user.role));
+    } catch (err) {
+      setError(errorText(lang, err, "createFailed"));
+      setBusy(false);
+    }
+  }
+
+  async function changeAccount() {
+    await logout().catch(() => undefined);
+    setNewStudent(null);
+    setSent(false);
+    setPhone("");
+    setOtp(["", "", "", "", "", ""]);
+    setError(null);
+  }
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -93,6 +131,11 @@ function Login() {
         }),
       });
       const user = session.user;
+      if (needsProfile(user)) {
+        writeCachedMe(user);
+        askProfile(user);
+        return;
+      }
       if (user.role === "student" && pickedLang && pickedLang !== user.lang) {
         await api("/me", { method: "PATCH", body: JSON.stringify({ lang: pickedLang }) })
           .then(() => {
@@ -128,7 +171,7 @@ function Login() {
         />
       </section>
       <section className="login-web-form">
-        <form onSubmit={send}>
+        <form onSubmit={newStudent ? createAccount : send}>
           <div role="group" aria-label={t("language")} style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginBottom: 14 }}>
             {LANGS.map(([code, label]) => (
               <button
@@ -146,7 +189,36 @@ function Login() {
               </button>
             ))}
           </div>
-          {!sent ? (
+          {newStudent ? (
+            <>
+              <h2 className="form-title">{t("createTitle")}</h2>
+              <p className="form-sub">{t("createSub")}</p>
+              <label className="new-field">
+                {t("yourName")}
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="name"
+                  maxLength={80}
+                  placeholder={t("namePlaceholder")}
+                  autoFocus
+                />
+              </label>
+              <label className="new-field">
+                {t("yourDistrict")}
+                <select aria-label={t("yourDistrict")} value={district} onChange={(event) => setDistrict(event.target.value)}>
+                  <option value="" disabled>
+                    {t("chooseDistrict")}
+                  </option>
+                  {districtOptions(lang).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : !sent ? (
             <>
               <h2 className="form-title">{t("loginTitle")}</h2>
               <p className="form-sub">{t("loginSub")}</p>
@@ -237,16 +309,33 @@ function Login() {
             </>
           )}
           {error ? <p style={{ color: "#ce3f45", fontSize: 13, margin: "10px 0 0" }}>{error}</p> : null}
-          <button className="btnp" disabled={busy || (!sent && !/^[6-9]\d{9}$/.test(phone)) || (sent && otp.some((digit) => !digit))} style={{ marginTop: 18 }}>
-            {sent ? t("verifyContinue") : t("sendOtp")}
-          </button>
-          <p style={{ fontSize: 13, color: "#5b6b7e", marginTop: 12, textAlign: "center", lineHeight: 1.5 }}>
-            {t("onePhone")}
-          </p>
-          <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 18, alignItems: "center" }}>
-            <Icon name="shield" size={14} color="#0f7f4b" />
-            <span style={{ fontSize: 13, fontWeight: 700, color: "#0f7f4b" }}>{t("numberDecides")}</span>
-          </div>
+          {newStudent ? (
+            <>
+              <button className="btnp" disabled={busy || !name.trim() || !district} style={{ marginTop: 22 }}>
+                {t("createAccount")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void changeAccount()}
+                style={{ border: 0, background: "transparent", color: "#1b60d8", fontWeight: 700, fontSize: 13, display: "block", margin: "14px auto 0" }}
+              >
+                {t("changeNumber")} · +91 {displayPhone(newStudent.phone.replace(/^\+91/, ""))}
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btnp" disabled={busy || (!sent && !/^[6-9]\d{9}$/.test(phone)) || (sent && otp.some((digit) => !digit))} style={{ marginTop: 18 }}>
+                {sent ? t("verifyContinue") : t("sendOtp")}
+              </button>
+              <p style={{ fontSize: 13, color: "#5b6b7e", marginTop: 12, textAlign: "center", lineHeight: 1.5 }}>
+                {t("onePhone")}
+              </p>
+              <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 18, alignItems: "center" }}>
+                <Icon name="shield" size={14} color="#0f7f4b" />
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#0f7f4b" }}>{t("numberDecides")}</span>
+              </div>
+            </>
+          )}
         </form>
       </section>
     </div>

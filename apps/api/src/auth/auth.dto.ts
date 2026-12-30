@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Transform } from "class-transformer";
 import { IsIn, IsOptional, IsString, Length, MinLength } from "class-validator";
+
+const Trim = () => Transform(({ value }) => (typeof value === "string" ? value.trim() : value));
 
 export class SendOtpDto {
   @ApiProperty({ example: "9000000004" })
@@ -30,12 +33,14 @@ export class UpdateMeDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Trim()
   @Length(1, 80)
   name?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Trim()
   @Length(1, 80)
   district?: string;
 

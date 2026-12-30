@@ -8,7 +8,7 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "eslint",
-    "test": "tsx --test lib/i18n.test.ts lib/links.test.ts lib/page-reporter.test.ts"
+    "test": "tsx --test lib/i18n.test.ts lib/links.test.ts lib/profile.test.ts lib/page-reporter.test.ts"
   },
   "dependencies": {
     "next": "^15.5.4",
