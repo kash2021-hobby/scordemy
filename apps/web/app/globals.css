@@ -58,6 +58,23 @@ a { color: inherit; text-decoration: none; }
 .login-web .phone-field { margin-top: 8px; height: 46px; box-shadow: none; }
 .login-web .otp-row { margin-top: 16px; }
 .login-web .otp-row input { height: 54px; font-size: 22px; }
+.login-web .new-field { display: block; margin-top: 18px; font-size: 12px; font-weight: 700; color: #5b6b7e; }
+.login-web .new-field input,
+.login-web .new-field select {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1.5px solid #dce8f2;
+  border-radius: 12px;
+  background: #fff;
+  color: #0d1b2a;
+  font: inherit;
+  font-size: 14px;
+}
+.login-web .new-field input:focus,
+.login-web .new-field select:focus { outline: none; border-color: #1b60d8; }
 .login-web .btnp { height: 46px; font-size: 14.5px; border-radius: 14px; }
 .stu { display: flex; min-height: 100vh; background: #edf5fb; }
 .stu-side {

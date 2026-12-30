@@ -41,6 +41,16 @@ const EN = {
   meFailed: "Could not load your account.",
   pullRetry: "Pull down to try again.",
 
+  // New student, after the first login
+  createTitle: "Create your account",
+  createSub: "You're new here. Tell us your name and district to start.",
+  yourName: "Your name",
+  namePlaceholder: "Full name",
+  yourDistrict: "Your district",
+  chooseDistrict: "Choose your district",
+  createAccount: "Create account",
+  createFailed: "Could not save your details",
+
   // Home
   morning: "Good morning",
   afternoon: "Good afternoon",
@@ -238,6 +248,16 @@ const AS: Record<I18nKey, string> = {
   verifyFailed: "পৰীক্ষা কৰিব পৰা নগ’ল",
   meFailed: "আপোনাৰ একাউণ্ট খুলিব পৰা নগ’ল।",
   pullRetry: "আকৌ চেষ্টা কৰিবলৈ তললৈ টানক।",
+
+  // New student, after the first login
+  createTitle: "আপোনাৰ একাউণ্ট খোলক",
+  createSub: "আপুনি ইয়াত নতুন। আৰম্ভ কৰিবলৈ আপোনাৰ নাম আৰু জিলা জনাওক।",
+  yourName: "আপোনাৰ নাম",
+  namePlaceholder: "সম্পূৰ্ণ নাম",
+  yourDistrict: "আপোনাৰ জিলা",
+  chooseDistrict: "আপোনাৰ জিলা বাছক",
+  createAccount: "একাউণ্ট খোলক",
+  createFailed: "আপোনাৰ তথ্য সাঁচিব পৰা নগ’ল",
 
   // Home
   morning: "সুপ্ৰভাত",

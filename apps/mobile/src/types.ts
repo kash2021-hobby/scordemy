@@ -9,6 +9,7 @@ export type MeResponse = {
   id: string;
   phone: string;
   name: string | null;
+  district: string | null;
   role: string;
   plan: string;
   lang: string;

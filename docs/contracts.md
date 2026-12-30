@@ -111,7 +111,7 @@ Every staff write records `actor`, `action`, `target`, `before`, and `after` in 
 
 ## Roles
 
-The phone number decides the role. New sign-ups are students. Only an admin can assign `student`, `teacher`, `counselor`, or `admin`.
+The phone number decides the role. New sign-ups are students. After the first login both apps ask a student for `name` and `district` and save them with `PATCH /me`; the student reaches Home only when both are set. Staff are never asked. Only an admin can assign `student`, `teacher`, `counselor`, or `admin`.
 
 - `GET /admin/staff` lists users. Optional `role`, `phone`, `page`, and `pageSize`.
 - `POST /admin/staff` `{ phone, role, name? }` creates the user if needed and sets the role.
