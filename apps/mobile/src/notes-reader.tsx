@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "./type";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { api, rewriteLocalApiUrl } from "./api";
+import { api, fileUrl } from "./api";
 import { errorText } from "./i18n";
 import { useI18n } from "./i18n-context";
 import { Icon } from "./icons";
@@ -144,7 +144,7 @@ export function NotesReader({
     let cancelled = false;
     api<{ url: string }>(`/files/${fileId}/url`, { method: "POST", body: JSON.stringify({}) }, token)
       .then(async (signed) => {
-        const response = await fetch(rewriteLocalApiUrl(signed.url));
+        const response = await fetch(fileUrl(signed.url));
         if (!response.ok) throw new Error("This file link has expired.");
         const bytes = await response.arrayBuffer();
         if (!cancelled) setHtml(readerHtml(toBase64(bytes)));

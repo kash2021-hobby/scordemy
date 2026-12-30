@@ -4,7 +4,7 @@ import { Icon } from "../../../components/icons";
 import { PdfPages } from "../../../components/pdf-pages";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../../lib/api";
+import { api, fileUrl } from "../../../lib/api";
 import { errorText } from "../../../lib/i18n";
 import { useI18n } from "../../../lib/i18n-context";
 import { loginPathHere } from "../../../lib/links";
@@ -75,7 +75,7 @@ function NotesReader() {
     let cancelled = false;
     api<{ url: string }>(`/files/${fileId}/url`, { method: "POST", body: JSON.stringify({}) })
       .then(async (signed) => {
-        const response = await fetch(signed.url);
+        const response = await fetch(fileUrl(signed.url));
         if (!response.ok) throw new Error("This file link has expired.");
         const bytes = await response.arrayBuffer();
         if (!cancelled) setData(bytes);
