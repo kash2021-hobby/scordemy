@@ -34,7 +34,7 @@ export type CourseAccessResponse = {
     id: string;
     n: number;
     title: string;
-    youtubeId: string;
+    youtubeId?: string;
     durationS: number;
   }>;
 };

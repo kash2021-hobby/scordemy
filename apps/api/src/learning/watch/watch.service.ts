@@ -3,6 +3,7 @@ import type { AuthPayload } from "../../auth/current-user";
 import { EventsService } from "../../events/events.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { lockedVideoIds, type GateItem } from "../../timeline/timeline.logic";
+import { youtubeIdIfEntitled } from "../../access/youtube-id.logic";
 import { ReportWatchDto } from "./watch.dto";
 import { applyIntervals, watchStreakDays, type Span } from "./watch.logic";
 
@@ -38,7 +39,7 @@ export class WatchService {
       n: video.n,
       courseName: video.course.name,
       title: video.title,
-      youtubeId: video.youtubeId,
+      youtubeId: youtubeIdIfEntitled({ hasAccess: true, locked: false, youtubeId: video.youtubeId }),
       pdfId: video.pdfId,
       chapters,
     };
@@ -51,9 +52,14 @@ export class WatchService {
     }
     const video = await this.loadVideo(courseId, videoId);
 
-    const batch: Span[] = body.intervals
-      .filter((span) => Number.isInteger(span.start) && Number.isInteger(span.end) && span.end > span.start)
-      .map((span) => [span.start, span.end] as Span);
+    const raw = [...(body.intervals ?? []), ...(body.ranges ?? [])];
+    const batch: Span[] = raw
+      .map((span) => {
+        const start = span.start ?? span.startS ?? 0;
+        const end = span.end ?? span.endS ?? 0;
+        return [start, end] as Span;
+      })
+      .filter((span) => Number.isInteger(span[0]) && Number.isInteger(span[1]) && span[1] > span[0]);
     if (batch.length === 0) {
       throw new BadRequestException({ code: "VALIDATION", message: "Send at least one interval with end after start." });
     }
