@@ -4,10 +4,20 @@ Each environment is one Linux server running `deploy/compose.yml`: the database,
 
 The API and web app each have their own `Dockerfile`, so they can also go on a hosting service that accepts one.
 
+## Railway
+
+The current deployment. One project with Postgres and two services from this repository, `api` with root directory `/apps/api` and `web` with `/apps/web`. The API is at `https://api-production-ba5174bf.up.railway.app`.
+
+- The web app sends requests to `/api` on its own address and passes them on to `NEXT_PUBLIC_API_URL`, so login works without a custom domain. Redeploy `web` after changing that variable.
+- `WEB_ORIGIN` on `api` is the address of the `web` service.
+- `api` needs `NODE_ENV=staging`, three random secrets, and a volume at `/app/.storage` with `RAILWAY_RUN_UID=0`.
+
+The rest of this page is for running on your own server instead.
+
 ## Before you start
 
 - A server with Docker, at least 4 GB of memory, and ports 80 and 443 open.
-- Two addresses under the same domain, for example `app.example.com` and `api.example.com`, both pointing at the server. Login cookies fail if the domains differ.
+- Two addresses under the same domain, for example `app.example.com` and `api.example.com`, both pointing at the server.
 
 ## First setup
 
@@ -88,9 +98,9 @@ Builds run on Expo's servers and need an Expo account. Once, inside `apps/mobile
 ```bash
 npx eas-cli login
 npx eas-cli init
-npx eas-cli env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<staging API_HOST> --visibility plaintext
-npx eas-cli env:create --environment production --name EXPO_PUBLIC_API_URL --value https://<production API_HOST> --visibility plaintext
 ```
+
+Both builds use the API address in `eas.json`. When production gets its own API, set `EXPO_PUBLIC_API_URL` under the `production` profile there.
 
 Then build:
 
@@ -99,7 +109,7 @@ npx eas-cli build --platform android --profile preview
 npx eas-cli build --platform android --profile production
 ```
 
-`preview` gives an APK that installs straight from a link and uses staging. `production` gives the file for the Play Store.
+`preview` gives an APK that installs straight from a link. `production` gives the file for the Play Store.
 
 ## Protecting `main`
 

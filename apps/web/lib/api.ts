@@ -1,7 +1,14 @@
 import { loginPathHere } from "./links";
 import type { ApiErrorBody } from "./types";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+/** Passed on to the API server by the rewrite in next.config.ts. */
+const API = "/api";
+
+/** A signed file link, loaded through this site instead of straight from the API server. */
+export function fileUrl(signed: string) {
+  const { pathname, search } = new URL(signed);
+  return `${API}${pathname}${search}`;
+}
 
 export function deviceFingerprint(): string {
   const key = "scordemy.device";

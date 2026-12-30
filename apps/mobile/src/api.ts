@@ -23,6 +23,11 @@ export function rewriteLocalApiUrl(url: string) {
   return url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):3001/, apiBase());
 }
 
+/** A signed file link on the address the app already uses, whatever address the server put in it. */
+export function fileUrl(signed: string) {
+  return signed.replace(/^https?:\/\/[^/]+/, apiBase());
+}
+
 let onExpired: (() => void) | null = null;
 
 /** Called when the session is really over: signed out, or signed in on another phone. */
