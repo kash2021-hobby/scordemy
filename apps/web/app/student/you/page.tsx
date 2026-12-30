@@ -15,17 +15,22 @@ type HistoryRow = { attemptId: string; mockId: string; title: string; score: num
 export default function StudentYouPage() {
   const router = useRouter();
   const { lang, setLang, t } = useI18n();
-  const cachedMe = readCachedMe();
-  const [me, setMe] = useState<Me | null>(cachedMe?.role === "student" ? cachedMe : null);
-  const [billing, setBilling] = useState<Billing | null>(() => peekApi<Billing>("/me/billing"));
-  const [history, setHistory] = useState<HistoryRow[]>(() => peekApi<HistoryRow[]>("/mocks/history") ?? []);
-  const [until, setUntil] = useState<string | null>(() => {
-    const page = peekApi<GrantPage>("/me/grants");
-    const live = page?.data.find((row) => !row.revokedAt && new Date(row.until) >= new Date());
-    return live?.until ?? null;
-  });
+  const [me, setMe] = useState<Me | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [until, setUntil] = useState<string | null>(null);
 
   useEffect(() => {
+    const cached = readCachedMe();
+    if (cached?.role === "student") setMe(cached);
+    const cachedBilling = peekApi<Billing>("/me/billing");
+    if (cachedBilling) setBilling(cachedBilling);
+    const cachedHistory = peekApi<HistoryRow[]>("/mocks/history");
+    if (cachedHistory) setHistory(cachedHistory);
+    const page = peekApi<GrantPage>("/me/grants");
+    const live = page?.data.find((row) => !row.revokedAt && new Date(row.until) >= new Date());
+    if (live) setUntil(live.until);
+
     api<Me>("/me")
       .then((user) => {
         if (user.role !== "student") router.replace("/");

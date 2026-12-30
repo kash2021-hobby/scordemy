@@ -11,10 +11,11 @@ const Ctx = createContext<{ lang: Lang; setLang: (lang: Lang) => Promise<void>; 
 });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const cached = typeof window !== "undefined" ? readCachedMe() : null;
-  const [lang, setLangState] = useState<Lang>(cached?.lang === "as" ? "as" : "en");
+  const [lang, setLangState] = useState<Lang>("en");
 
   useEffect(() => {
+    const cached = readCachedMe();
+    if (cached?.lang === "as") setLangState("as");
     loadMe()
       .then((user) => {
         const next = user.lang === "as" ? "as" : "en";

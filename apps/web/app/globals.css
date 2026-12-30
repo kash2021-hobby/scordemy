@@ -705,3 +705,60 @@ button.toggle { border: 0; padding: 0; }
   align-items: center;
   gap: 4px;
 }
+.device-block {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(7, 18, 36, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.device-block-card {
+  width: min(420px, 100%);
+  background: #fff;
+  border-radius: 20px;
+  padding: 28px 24px 22px;
+  box-shadow: 0 24px 60px rgba(7, 18, 36, 0.28);
+  text-align: center;
+}
+.device-block-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1b60d8;
+}
+.device-block-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.device-block-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #5b6b7e;
+}
+.device-block-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.device-block-btn {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.device-block-btn.android {
+  background: #1b60d8;
+  color: #fff;
+}
+.device-block-btn.ios {
+  background: #0d1b2a;
+  color: #fff;
+}

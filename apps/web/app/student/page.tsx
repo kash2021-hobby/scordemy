@@ -22,15 +22,23 @@ import { useEffect, useState } from "react";
 export default function StudentHomePage() {
   const router = useRouter();
   const { lang, t } = useI18n();
-  const cachedMe = readCachedMe();
-  const [me, setMe] = useState<Me | null>(cachedMe?.role === "student" ? cachedMe : null);
-  const [timeline, setTimeline] = useState<Timeline | null>(() =>
-    peekApi<Timeline>(`/courses/${sampleIds.courseId}/timeline`),
-  );
-  const [billing, setBilling] = useState<Billing | null>(() => peekApi<Billing>("/me/billing"));
-  const [gk, setGk] = useState<GkChapter[]>(() => peekApi<GkChapter[]>("/gk") ?? []);
+  const [me, setMe] = useState<Me | null>(null);
+  const [greeting, setGreeting] = useState("Hello");
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [gk, setGk] = useState<GkChapter[]>([]);
 
   useEffect(() => {
+    setGreeting(greetingNow());
+    const cached = readCachedMe();
+    if (cached?.role === "student") setMe(cached);
+    const cachedTimeline = peekApi<Timeline>(`/courses/${sampleIds.courseId}/timeline`);
+    if (cachedTimeline) setTimeline(cachedTimeline);
+    const cachedBilling = peekApi<Billing>("/me/billing");
+    if (cachedBilling) setBilling(cachedBilling);
+    const cachedGk = peekApi<GkChapter[]>("/gk");
+    if (cachedGk) setGk(cachedGk);
+
     api<Me>("/me")
       .then((user) => {
         if (user.role !== "student") router.replace("/");
@@ -66,7 +74,7 @@ export default function StudentHomePage() {
         <div className="rel">
           <div style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 14, color: "#5b6b7e", fontWeight: 600 }}>
-              {greetingNow()}, {me ? firstName(me.name) : "…"}
+              {greeting}, {me ? firstName(me.name) : "…"}
             </div>
             <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-.02em", marginTop: 2 }}>{t("continueBatch")}</div>
           </div>
@@ -243,7 +251,13 @@ export default function StudentHomePage() {
             className="stu-card"
             onClick={() => {
               if (!today.pdfId) return;
-              const query = new URLSearchParams({ fileId: today.pdfId, title: today.title, pages: String(today.pages) });
+              const query = new URLSearchParams({
+                fileId: today.pdfId,
+                title: today.title,
+                pages: String(today.pages),
+                from: "gk",
+                chapterId: today.id,
+              });
               router.push(`/student/notes?${query.toString()}`);
             }}
             style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", width: "100%", textAlign: "left", border: 0 }}

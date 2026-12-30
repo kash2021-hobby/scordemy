@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { MobileBlock } from "../components/mobile-block";
 import "./globals.css";
 
 const figtree = localFont({
@@ -30,7 +31,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body className={`${figtree.className} ${mono.variable}`}>{children}</body>
+      <body className={`${figtree.className} ${mono.variable}`}>
+        <MobileBlock />
+        {children}
+      </body>
     </html>
   );
 }
