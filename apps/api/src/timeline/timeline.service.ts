@@ -284,7 +284,7 @@ export class TimelineService {
         const isLocked = locked.has(item.refId);
         return {
           ...item,
-          youtubeId: isLocked ? undefined : video?.youtubeId,
+          youtubeId: undefined,
           locked: isLocked,
           lockReason: isLocked ? "Unlocks after the mock" : null,
           progressPct: Math.round(fraction * 100),

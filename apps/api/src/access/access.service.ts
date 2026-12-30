@@ -53,7 +53,12 @@ export class AccessService {
       name: course.name,
       nameAs: course.nameAs,
       batchId: course.batchId,
-      videos: course.videos,
+      videos: course.videos.map((video) => ({
+        id: video.id,
+        n: video.n,
+        title: video.title,
+        durationS: video.durationS,
+      })),
     };
   }
 }

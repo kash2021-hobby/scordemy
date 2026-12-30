@@ -176,6 +176,7 @@ async function main() {
       afterVideoId: sampleIds.videoId,
       minutes: 30,
       opensAt: new Date("2026-11-30T00:30:00Z"),
+      closesAt: new Date("2027-12-31T18:30:00Z"),
       unlockGate: true,
       passMark: null,
     },
@@ -363,7 +364,7 @@ async function main() {
       pdfId: sampleIds.gkFileId,
       pages: 2,
       tags: ["Assam", "schemes"],
-      audience: "all",
+      audience: "paid",
       publishedAt: new Date("2026-12-19T00:30:00Z"),
     },
   });
